@@ -181,7 +181,8 @@ fi
 docker compose -f "$COMPOSE_FILE" up "${infra_up_args[@]}" \
   postgres redis object-storage
 wait_for_postgres
-docker compose -f "$COMPOSE_FILE" build api worker
+docker compose -f "$COMPOSE_FILE" build tailscale-gateway api worker
+docker compose -f "$COMPOSE_FILE" up -d tailscale-gateway
 docker compose -f "$COMPOSE_FILE" run --rm --no-deps api node scripts/check-system-users.mjs
 docker compose -f "$COMPOSE_FILE" run --rm --no-deps api test -f scripts/verify-delivery-cutover.mjs \
   || fail 'API 镜像缺少发货切换核验脚本，旧服务保持运行'

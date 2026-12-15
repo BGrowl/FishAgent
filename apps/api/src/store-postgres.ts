@@ -7,7 +7,8 @@ import { Pool, type PoolClient } from 'pg';
 import { beginPostgresCredentialLogin, writePostgresCredential, type ExplicitCredentialWrite } from './credential-generation-postgres.js';
 import type { AccountVerificationRisk, CredentialRefreshUpdate, VerificationRecoveryRequest } from './domain.js';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import type { AccountListQuery, AccountListResult, AccountRecord, AccountScopeRecord, AgentSessionRecord, AdminRecord, AuditEventRecord, AutoReplyActivitySummary, AutoReplyAgentConfig, AutoReplyAgentConfigPatch, AutoReplyAgentConfigRecord, AutoReplyOutboxRecord, AutoReplyRepairPolicyBundle, AutoReplyRunDetailRecord, AutoReplyRunEventRecord, AutoReplyRunListItem, AutoReplyRunListQuery, AutoReplyRunListResult, AutoReplyRunRecord, AutoReplyRunUpdate, AutoReplyDecision, AutoReplyRunStage, AutoReplyRunStatus, AutoReplyConversationContext, AutoReplyConversationListQuery, AutoReplyConversationListResult, AutoReplyMessageContext, AutoReplyMessageListQuery, AutoReplyMessageListResult, AutoReplyOrderContext, AutoReplyOrderListQuery, AutoReplyOrderListResult, AutoReplyProductContext, AutoReplyProductListQuery, AutoReplyProductListResult, AutoReplyProductLookup, ConversationEventRecord, ConversationListQuery, ConversationListResult, ConversationRecord, ConversationTradeRole, ConversationTradeRoleSource, CouponAssetRecord, CouponBatchListQuery, CouponBatchListResult, CouponBatchMetadata, CouponBatchRecord, CouponBatchStatus, CouponBindingRecord, CouponItemRecord, CouponReservationPurpose, CouponReservationRecord, CredentialRecord, CredentialRefRecord, CredentialRefStatus, DeliveryRecord, DeliveryRecordStatus, IdempotencyRecord, InboundInboxRecord, InboundQuarantineRecord, LoginSessionRecord, MessageListQuery, MessageListResult, MessageRecord, ModelProviderRoutingRecord, ModelProviderRoutingMode, OrderListQuery, OrderListResult, OrderRecord, OrderSource, OrderUpsertResult, ProductAssetRecord, ProductAutomationBatchResult, ProductAutomationConfig, ProductAutomationConfigRecord, ProductKnowledgeBaseMessageRecord, ProductListQuery, ProductListResult, ProductPatch, ProductRecord, ProductSkuRecord, ProductStatus, RunEventRecord, RunRecord, RunStatus, SessionRecord, StepRecord, StepStatus, Store, WorkspaceConfirmationRecord, WorkspaceMessageRecord, WorkspaceMessageType, XianyuItemDetailPersistenceInput, XianyuOrderItem, XianyuProductItem, ProductUpsertResult, AutomationExecutionLedgerRecord } from './domain.js';
+import type { AccountProxyCheckStatus, AccountProxyMode, AccountProxyProtocol, AccountProxyRecord } from './account-proxy-policy.js';
+import type { AccountListQuery, AccountListResult, AccountRecord, AccountScopeRecord, AgentSessionRecord, AdminRecord, AuditEventRecord, AutoReplyActivitySummary, AutoReplyAgentConfig, AutoReplyAgentConfigPatch, AutoReplyAgentConfigRecord, AutoReplyOutboxRecord, AutoReplyRepairPolicyBundle, AutoReplyRunDetailRecord, AutoReplyRunEventRecord, AutoReplyRunListItem, AutoReplyRunListQuery, AutoReplyRunListResult, AutoReplyRunRecord, AutoReplyRunUpdate, AutoReplyDecision, AutoReplyRunStage, AutoReplyRunStatus, AutoReplyConversationContext, AutoReplyConversationListQuery, AutoReplyConversationListResult, AutoReplyMessageContext, AutoReplyMessageListQuery, AutoReplyMessageListResult, AutoReplyOrderContext, AutoReplyOrderListQuery, AutoReplyOrderListResult, AutoReplyProductContext, AutoReplyProductListQuery, AutoReplyProductListResult, AutoReplyProductLookup, ConversationEventRecord, ConversationListQuery, ConversationListResult, ConversationRecord, ConversationTradeRole, ConversationTradeRoleSource, CouponAssetRecord, CouponBatchListQuery, CouponBatchListResult, CouponBatchMetadata, CouponBatchRecord, CouponBatchStatus, CouponBindingRecord, CouponItemRecord, CouponReservationPurpose, CouponReservationRecord, CredentialRecord, CredentialRefRecord, CredentialRefStatus, DeliveryRecord, DeliveryRecordStatus, IdempotencyRecord, InboundInboxRecord, InboundQuarantineRecord, LoginSessionRecord, MessageListQuery, MessageListResult, MessageRecord, ModelProviderRoutingRecord, ModelProviderRoutingMode, OrderListQuery, OrderListResult, OrderRecord, OrderSource, OrderUpsertResult, ProductAssetRecord, ProductAutomationBatchResult, ProductAutomationConfig, ProductAutomationConfigRecord, ProductKnowledgeBaseMessageRecord, ProductListQuery, ProductListResult, ProductPatch, ProductRecord, ProductSkuRecord, ProductStatus, RecordAccountProxyCheckInput, RunEventRecord, RunRecord, RunStatus, SessionRecord, StepRecord, StepStatus, Store, UpsertAccountProxyInput, WorkspaceConfirmationRecord, WorkspaceMessageRecord, WorkspaceMessageType, XianyuItemDetailPersistenceInput, XianyuOrderItem, XianyuProductItem, ProductUpsertResult, AutomationExecutionLedgerRecord } from './domain.js';
 import { autoReplyStageForStatus } from './domain.js';
 import { projectAutoReplyRun } from './auto-reply-activity-projection.js';
 import { createId, digestJson } from './security.js';
@@ -3053,6 +3054,192 @@ export class PostgresStore implements Store {
       lastErrorCode: row.last_error_code ? String(row.last_error_code) : undefined, lastErrorDigest: row.last_error_digest ? String(row.last_error_digest) : undefined, externalOutcome: row.external_outcome ? row.external_outcome as AutoReplyOutboxRecord['externalOutcome'] : undefined,
       idempotencyKey: String(row.idempotency_key), payload: { ...payload }, externalMessageRef: row.external_message_ref ? String(row.external_message_ref) : undefined, outboundMessageId: row.outbound_message_id ? String(row.outbound_message_id) : undefined, traceId: row.trace_id ? String(row.trace_id) : undefined,
       createdAt: dateIso(row.created_at), updatedAt: dateIso(row.updated_at ?? row.created_at),
+    };
+  }
+
+  async getAccountProxy(adminId: string, accountId: string): Promise<AccountProxyRecord | undefined> {
+    if (!await this.hasAccountScope(adminId, accountId)) return undefined;
+    const result = await this.pool.query('select * from accounts.account_proxy_configs where account_id=$1', [accountId]);
+    return result.rows[0] ? this.toAccountProxy(result.rows[0]) : undefined;
+  }
+
+  async listAccountProxies(adminId: string, accountIds: string[]): Promise<AccountProxyRecord[]> {
+    const unique = [...new Set(accountIds.filter(Boolean))];
+    if (unique.length === 0) return [];
+    const result = await this.pool.query(
+      `select p.*
+       from accounts.account_proxy_configs p
+       join auth.account_scopes s on s.account_id = p.account_id
+       where s.admin_id = $1 and s.status = 'active' and p.account_id = any($2::uuid[])`,
+      [adminId, unique],
+    );
+    return result.rows.map((row) => this.toAccountProxy(row));
+  }
+
+  async countSharedAccountProxyEndpoints(adminId: string, accountId: string, host: string, port: number): Promise<number> {
+    const result = await this.pool.query(
+      `select count(distinct p.account_id)::int as total
+       from accounts.account_proxy_configs p
+       join auth.account_scopes s on s.account_id = p.account_id
+       where s.admin_id = $1 and s.status = 'active'
+         and p.account_id <> $2 and p.mode = 'proxy'
+         and lower(p.host) = lower($3) and p.port = $4`,
+      [adminId, accountId, host, port],
+    );
+    return Number(result.rows[0]?.total ?? 0);
+  }
+
+  async countSharedTailscaleExitNodes(adminId: string, accountId: string, exitNodeIp: string): Promise<number> {
+    const result = await this.pool.query(
+      `select count(distinct p.account_id)::int as total
+       from accounts.account_proxy_configs p
+       join auth.account_scopes s on s.account_id = p.account_id
+       where s.admin_id = $1 and s.status = 'active'
+         and p.account_id <> $2 and p.mode = 'tailscale_exit_node'
+         and lower(p.exit_node_ip) = lower($3)`,
+      [adminId, accountId, exitNodeIp],
+    );
+    return Number(result.rows[0]?.total ?? 0);
+  }
+
+  async upsertAccountProxy(input: UpsertAccountProxyInput): Promise<AccountProxyRecord> {
+    if (!await this.hasAccountScope(input.adminId, input.accountId)) {
+      throw new Error('ACCOUNT_SCOPE_FORBIDDEN');
+    }
+    const client = await this.pool.connect();
+    try {
+      await client.query('begin');
+      const existingResult = await client.query('select * from accounts.account_proxy_configs where account_id=$1 for update', [input.accountId]);
+      const existing = existingResult.rows[0] ? this.toAccountProxy(existingResult.rows[0]) : undefined;
+      const currentVersion = existing?.configVersion ?? 1;
+      if (input.expectedConfigVersion !== undefined && input.expectedConfigVersion !== currentVersion) {
+        throw new Error('ACCOUNT_PROXY_VERSION_CONFLICT');
+      }
+      const nextVersion = existing ? existing.configVersion + 1 : 2;
+      const endpointChanged = !existing
+        || existing.mode !== input.mode
+        || existing.protocol !== input.protocol
+        || existing.host !== input.host
+        || existing.port !== input.port
+        || existing.username !== input.username
+        || existing.passwordFingerprint !== input.passwordFingerprint
+        || existing.exitNodeIp !== input.exitNodeIp;
+      const protocol = input.mode === 'proxy' ? input.protocol ?? null : null;
+      const host = input.mode === 'proxy' ? input.host ?? null : null;
+      const port = input.mode === 'proxy' ? input.port ?? null : null;
+      const username = input.mode === 'proxy' ? input.username ?? null : null;
+      const passwordCiphertext = input.mode === 'proxy' ? input.passwordCiphertext ?? null : null;
+      const passwordFingerprint = input.mode === 'proxy' ? input.passwordFingerprint ?? null : null;
+      const exitNodeIp = input.mode === 'tailscale_exit_node' ? input.exitNodeIp ?? null : null;
+      const exitNodeName = input.mode === 'tailscale_exit_node' ? input.exitNodeName ?? null : null;
+      const lastCheckStatus = endpointChanged ? null : existing?.lastCheckStatus ?? null;
+      const lastExitIp = endpointChanged ? null : existing?.lastExitIp ?? null;
+      const lastLatencyMs = endpointChanged ? null : existing?.lastLatencyMs ?? null;
+      const lastCheckedAt = endpointChanged ? null : existing?.lastCheckedAt ?? null;
+      const lastErrorCode = endpointChanged ? null : existing?.lastErrorCode ?? null;
+      const lastErrorMessage = endpointChanged ? null : existing?.lastErrorMessage ?? null;
+      const saved = await client.query(
+        `insert into accounts.account_proxy_configs (
+           account_id, mode, protocol, host, port, username, password_ciphertext, password_fingerprint,
+           exit_node_ip, exit_node_name,
+           fail_closed, config_version, last_check_status, last_exit_ip, last_latency_ms, last_checked_at,
+           last_error_code, last_error_message, created_at, updated_at
+         ) values (
+           $1, $2, $3, $4, $5, $6, $7, $8,
+           $9, $10,
+           $11, $12, $13, $14, $15, $16,
+           $17, $18, now(), now()
+         )
+         on conflict (account_id) do update set
+           mode = excluded.mode,
+           protocol = excluded.protocol,
+           host = excluded.host,
+           port = excluded.port,
+           username = excluded.username,
+           password_ciphertext = excluded.password_ciphertext,
+           password_fingerprint = excluded.password_fingerprint,
+           exit_node_ip = excluded.exit_node_ip,
+           exit_node_name = excluded.exit_node_name,
+           fail_closed = excluded.fail_closed,
+           config_version = excluded.config_version,
+           last_check_status = excluded.last_check_status,
+           last_exit_ip = excluded.last_exit_ip,
+           last_latency_ms = excluded.last_latency_ms,
+           last_checked_at = excluded.last_checked_at,
+           last_error_code = excluded.last_error_code,
+           last_error_message = excluded.last_error_message,
+           updated_at = now()
+         returning *`,
+        [
+          input.accountId, input.mode, protocol, host, port, username, passwordCiphertext, passwordFingerprint,
+          exitNodeIp, exitNodeName,
+          input.failClosed, nextVersion, lastCheckStatus, lastExitIp, lastLatencyMs, lastCheckedAt,
+          lastErrorCode, lastErrorMessage,
+        ],
+      );
+      await client.query('commit');
+      return this.toAccountProxy(saved.rows[0]);
+    } catch (error) {
+      await client.query('rollback').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async recordAccountProxyCheck(input: RecordAccountProxyCheckInput): Promise<AccountProxyRecord | undefined> {
+    if (!await this.hasAccountScope(input.adminId, input.accountId)) return undefined;
+    const result = await this.pool.query(
+      `update accounts.account_proxy_configs
+       set last_check_status = $2,
+           last_exit_ip = $3,
+           last_latency_ms = $4,
+           last_checked_at = $5,
+           last_error_code = $6,
+           last_error_message = $7,
+           updated_at = now()
+       where account_id = $1
+       returning *`,
+      [
+        input.accountId,
+        input.status,
+        input.exitIp ?? null,
+        input.latencyMs ?? null,
+        input.checkedAt,
+        input.status === 'ok' ? null : input.errorCode ?? null,
+        input.status === 'ok' ? null : input.errorMessage ?? null,
+      ],
+    );
+    return result.rows[0] ? this.toAccountProxy(result.rows[0]) : undefined;
+  }
+
+  private toAccountProxy(row: Row): AccountProxyRecord {
+    const mode: AccountProxyMode = row.mode === 'proxy'
+      ? 'proxy'
+      : row.mode === 'tailscale_exit_node'
+        ? 'tailscale_exit_node'
+        : 'direct';
+    return {
+      accountId: String(row.account_id),
+      mode,
+      protocol: row.protocol ? String(row.protocol) as AccountProxyProtocol : undefined,
+      host: row.host ? String(row.host) : undefined,
+      port: row.port !== null && row.port !== undefined ? Number(row.port) : undefined,
+      username: row.username ? String(row.username) : undefined,
+      passwordCiphertext: row.password_ciphertext ? String(row.password_ciphertext) : undefined,
+      passwordFingerprint: row.password_fingerprint ? String(row.password_fingerprint) : undefined,
+      exitNodeIp: row.exit_node_ip ? String(row.exit_node_ip) : undefined,
+      exitNodeName: row.exit_node_name ? String(row.exit_node_name) : undefined,
+      failClosed: row.fail_closed !== false,
+      configVersion: Number(row.config_version ?? 1),
+      lastCheckStatus: row.last_check_status ? String(row.last_check_status) as AccountProxyCheckStatus : undefined,
+      lastExitIp: row.last_exit_ip ? String(row.last_exit_ip) : undefined,
+      lastLatencyMs: row.last_latency_ms !== null && row.last_latency_ms !== undefined ? Number(row.last_latency_ms) : undefined,
+      lastCheckedAt: iso(row.last_checked_at),
+      lastErrorCode: row.last_error_code ? String(row.last_error_code) : undefined,
+      lastErrorMessage: row.last_error_message ? String(row.last_error_message) : undefined,
+      createdAt: dateIso(row.created_at),
+      updatedAt: dateIso(row.updated_at ?? row.created_at),
     };
   }
 }

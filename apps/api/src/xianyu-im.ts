@@ -153,6 +153,7 @@ export class XianyuImClient {
   private heartbeatTimer?: ReturnType<typeof setInterval>;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private reconnectAttempt = 0;
+  private disposed = false;
   private reconnectEnabled = true;
   private connectionGeneration = 0;
   private connectPromise?: Promise<void>;
@@ -208,6 +209,7 @@ export class XianyuImClient {
   }
 
   async connect(): Promise<void> {
+    if (this.disposed) throw new Error('XIANYU_IM_CLIENT_DISPOSED');
     this.reconnectEnabled = true;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -231,9 +233,15 @@ export class XianyuImClient {
     await this.cleanupSocket();
   }
 
+  /** Permanently retire this client so no in-flight retry or timer can resurrect it. */
+  async dispose(): Promise<void> {
+    this.disposed = true;
+    await this.disconnect();
+  }
+
   /** Refresh the MTOP-backed credential and re-register the live socket. */
   async refreshSession(): Promise<void> {
-    if (!this.reconnectEnabled) return;
+    if (this.disposed || !this.reconnectEnabled) return;
     await this.reconnectWithFreshToken();
   }
 
@@ -326,14 +334,21 @@ export class XianyuImClient {
   }
 
   private async connectInternal(): Promise<void> {
+    if (this.disposed || !this.reconnectEnabled) return;
     this.setStatus(this._status === 'disconnected' ? 'reconnecting' : 'connecting');
     let refreshedAfter401 = false;
     try {
       if (!this.credential.accessToken) await this.refreshToken();
+      if (this.disposed || !this.reconnectEnabled) return;
       while (true) {
+        if (this.disposed || !this.reconnectEnabled) return;
         const socket = this.setupSocket();
         try {
           await waitForSocketOpen(socket, this.timeoutMs);
+          if (this.disposed || !this.reconnectEnabled || this.socket !== socket) {
+            socket.close();
+            return;
+          }
           const registrationMid = createMid();
           await this.sendAndWait(registrationMid, {
             lwp: '/reg',
@@ -349,8 +364,16 @@ export class XianyuImClient {
               mid: registrationMid,
             },
           }, 5_000);
+          if (this.disposed || !this.reconnectEnabled || this.socket !== socket) {
+            socket.close();
+            return;
+          }
           break;
         } catch (error) {
+          if (this.disposed || !this.reconnectEnabled) {
+            await this.cleanupSocket();
+            return;
+          }
           // A persisted IM access token can expire while the browser cookie is
           // still valid. Refresh once and retry registration on a fresh socket
           // instead of surfacing a misleading 401 to the caller.
@@ -361,6 +384,10 @@ export class XianyuImClient {
           await this.refreshToken();
         }
       }
+      if (this.disposed || !this.reconnectEnabled) {
+        await this.cleanupSocket();
+        return;
+      }
       this.setStatus('connected');
       this.reconnectAttempt = 0;
       this.connectionGeneration += 1;
@@ -369,6 +396,10 @@ export class XianyuImClient {
       void this.probeHeartbeat();
       this.heartbeatTimer = setInterval(() => { void this.probeHeartbeat(); }, this.heartbeatIntervalMs);
     } catch (error) {
+      if (this.disposed || !this.reconnectEnabled) {
+        await this.cleanupSocket();
+        return;
+      }
       this.setStatus('failed');
       await this.cleanupSocket();
       this.scheduleReconnect();
@@ -461,11 +492,12 @@ export class XianyuImClient {
   }
 
   private scheduleReconnect(): void {
-    if (!this.reconnectEnabled || this.reconnectTimer || this.connectPromise) return;
+    if (this.disposed || !this.reconnectEnabled || this.reconnectTimer || this.connectPromise) return;
     const delayMs = Math.min(30_000, 500 * 2 ** Math.min(this.reconnectAttempt, 6));
     this.reconnectAttempt += 1;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = undefined;
+      if (this.disposed || !this.reconnectEnabled) return;
       void this.connect().catch(() => undefined);
     }, delayMs);
   }
@@ -544,7 +576,9 @@ export class XianyuImClient {
   }
 
   private async reconnectWithFreshToken(): Promise<void> {
+    if (this.disposed) throw new Error('XIANYU_IM_CLIENT_DISPOSED');
     await this.disconnect();
+    if (this.disposed) throw new Error('XIANYU_IM_CLIENT_DISPOSED');
     this.credential.accessToken = undefined;
     await this.connect();
   }

@@ -69,6 +69,15 @@ export interface AppConfig {
   autoReplyOutcomeReviewWorkerPollMs: number;
   autoReplyOutcomeReviewWorkerBatchSize: number;
   autoReplyOutcomeReviewWorkerLeaseSeconds: number;
+  accountProxyAllowLoopback?: boolean;
+  accountProxyAllowedCidrs?: string[];
+  accountProxyAllowedHosts?: string[];
+  accountProxyTestIpUrls?: string[];
+  accountProxyTestXianyuUrl?: string;
+  tailscaleGatewayUrl?: string;
+  tailscaleGatewayToken?: string;
+  tailscaleGatewayProxyHost?: string;
+  tailscaleGatewaySocksPort?: number;
 }
 
 export const DEFAULT_DATABASE_URL = 'postgres://xianyu:xianyu_dev_only@127.0.0.1:5432/xianyu_agent';
@@ -152,6 +161,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     autoReplyAgent,
     productAutomationExecutionMode: productAutomationLive.executionMode,
     productAutomationLiveConfirmed: productAutomationLive.liveConfirmed,
+    accountProxyAllowLoopback: asBoolean(env.ACCOUNT_PROXY_ALLOW_LOOPBACK, false),
+    accountProxyAllowedCidrs: (env.ACCOUNT_PROXY_ALLOWED_CIDRS ?? '').split(',').map((v) => v.trim()).filter(Boolean),
+    accountProxyAllowedHosts: (env.ACCOUNT_PROXY_ALLOWED_HOSTS ?? '').split(',').map((v) => v.trim()).filter(Boolean),
+    accountProxyTestIpUrls: (env.ACCOUNT_PROXY_TEST_IP_URLS ?? 'https://myip.ipip.net/s,https://ifconfig.me/ip,https://api.ipify.org?format=json').split(',').map((v) => v.trim()).filter(Boolean),
+    accountProxyTestXianyuUrl: env.ACCOUNT_PROXY_TEST_XIANYU_URL?.trim() || 'https://www.goofish.com/',
+    tailscaleGatewayUrl: env.TAILSCALE_GATEWAY_URL?.trim() || undefined,
+    tailscaleGatewayToken: env.TAILSCALE_GATEWAY_TOKEN?.trim() || undefined,
+    tailscaleGatewayProxyHost: env.TAILSCALE_GATEWAY_PROXY_HOST?.trim() || undefined,
+    tailscaleGatewaySocksPort: positiveNumber(env.TAILSCALE_GATEWAY_SOCKS_PORT, 18091),
   };
 }
 
