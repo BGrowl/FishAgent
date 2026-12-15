@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import net from 'node:net';
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
@@ -266,7 +267,7 @@ test('policy normalizes socks5->socks5h, blocks cloud metadata (including Aliyun
 
 test('dual-proxy strict account isolation across HTTP fetch, WebSocket, Chromium loopback bridge, Fail-Closed kill switch, and hot config switch', async () => {
   const store = new MemoryStore();
-  const admin = await store.createAdmin({ email: 'proxy-test@example.com', passwordHash: 'hash', displayName: 'Admin' });
+  const admin = await store.createAdmin({ email: 'proxy-test@example.com', passwordHash: randomUUID(), displayName: 'Admin' });
   const accA = await store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'seller-a', displayName: '账号A' });
   const accB = await store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'seller-b', displayName: '账号B' });
 

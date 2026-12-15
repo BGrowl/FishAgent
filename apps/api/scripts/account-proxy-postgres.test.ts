@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { PostgresStore } from '../src/store-postgres.js';
 import { AccountProxyService } from '../src/account-proxy-service.js';
@@ -17,7 +18,7 @@ test('PostgresStore persists encrypted account proxy config (078), enforces opti
   try {
     const admin = await store.createAdmin({
       email: `proxy-pg-${suffix}@example.com`,
-      passwordHash: 'hash',
+      passwordHash: randomUUID(),
       displayName: 'PG Proxy Test',
     });
     adminId = admin.id;
