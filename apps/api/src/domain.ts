@@ -1,5 +1,33 @@
 import type { OutcomeReviewPolicy } from './auto-reply-outcome-review.js';
 import type { PreSendReviewPolicyInput } from './auto-reply-pre-send-review.js';
+import type { AccountProxyCheckStatus, AccountProxyMode, AccountProxyProtocol, AccountProxyRecord } from './account-proxy-policy.js';
+
+export interface UpsertAccountProxyInput {
+  adminId: string;
+  accountId: string;
+  mode: AccountProxyMode;
+  protocol?: AccountProxyProtocol;
+  host?: string;
+  port?: number;
+  username?: string;
+  passwordCiphertext?: string;
+  passwordFingerprint?: string;
+  exitNodeIp?: string;
+  exitNodeName?: string;
+  failClosed: boolean;
+  expectedConfigVersion?: number;
+}
+
+export interface RecordAccountProxyCheckInput {
+  adminId: string;
+  accountId: string;
+  status: AccountProxyCheckStatus;
+  exitIp?: string;
+  latencyMs?: number;
+  checkedAt: string;
+  errorCode?: string;
+  errorMessage?: string;
+}
 
 export type AdminStatus = 'active' | 'disabled';
 export type AccountStatus = 'pending' | 'connected' | 'degraded' | 'disconnected' | 'expired' | 'verification_required' | 'disabled';
@@ -1665,4 +1693,10 @@ export interface Store {
   reapExpiredInboundInbox(now?: string): Promise<number>;
   recordInboundQuarantine(input: { accountId: string; reasonCode: string; payloadDigest: string; payloadPreview?: string; payloadSize: number; receivedAt?: string }): Promise<InboundQuarantineRecord>;
   cleanupInboundQuarantine(input: { createdBefore: string; limit?: number }): Promise<number>;
+  getAccountProxy(adminId: string, accountId: string): Promise<AccountProxyRecord | undefined>;
+  listAccountProxies(adminId: string, accountIds: string[]): Promise<AccountProxyRecord[]>;
+  countSharedAccountProxyEndpoints(adminId: string, accountId: string, host: string, port: number): Promise<number>;
+  countSharedTailscaleExitNodes(adminId: string, accountId: string, exitNodeIp: string): Promise<number>;
+  upsertAccountProxy(input: UpsertAccountProxyInput): Promise<AccountProxyRecord>;
+  recordAccountProxyCheck(input: RecordAccountProxyCheckInput): Promise<AccountProxyRecord | undefined>;
 }

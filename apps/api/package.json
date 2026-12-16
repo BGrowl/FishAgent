@@ -14,6 +14,8 @@
     "config:system-users:check": "node scripts/check-system-users.mjs",
     "test:system-users": "node --import tsx --test scripts/xianyu-system-users.test.ts scripts/xianyu-system-user-reply.test.ts scripts/xianyu-system-user-import.test.ts && node --test ../../scripts/system-users-config.test.mjs",
     "test:system-users:e2e": "node --import tsx scripts/xianyu-system-users-e2e.mjs",
+    "test:account-proxy": "node --import tsx --test scripts/account-proxy.test.ts",
+    "test:account-proxy:postgres": "node --import tsx --test scripts/account-proxy-postgres.test.ts",
     "repair:xianyu-system-messages": "node scripts/repair-xianyu-system-messages.mjs",
     "repair:product-automation": "node scripts/repair-product-automation-rules.mjs",
     "knowledge-base:redact": "node --import tsx scripts/redact-product-knowledge-base.ts",
@@ -91,11 +93,15 @@
   },
   "dependencies": {
     "fuse.js": "^7.5.0",
+    "https-proxy-agent": "^9.1.0",
     "ioredis": "^5.7.0",
     "patchright": "^1.63.0",
     "pg": "^8.16.3",
     "qrcode": "^1.5.4",
     "re2-wasm": "^1.0.2",
+    "socks": "^2.8.11",
+    "socks-proxy-agent": "^10.1.0",
+    "undici": "^8.14.1",
     "ws": "^8.21.3"
   },
   "devDependencies": {

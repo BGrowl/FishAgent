@@ -35,6 +35,30 @@ services:
     volumes:
       - object_storage_data:/data
 
+  tailscale-gateway:
+    build:
+      context: .
+      dockerfile: apps/tailscale-gateway/Dockerfile
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      TAILSCALE_GATEWAY_HOST: 0.0.0.0
+      TAILSCALE_GATEWAY_PORT: 18090
+      TAILSCALE_GATEWAY_SOCKS_PORT: 18091
+      TAILSCALE_GATEWAY_TOKEN: ${TAILSCALE_GATEWAY_TOKEN:-xianyu_tailscale_gateway_internal}
+      TAILSCALE_AUTHKEY: ${TAILSCALE_AUTHKEY:-}
+      TAILSCALE_STATE_ROOT: /var/lib/tailscale-gateway
+      TZ: Asia/Shanghai
+    volumes:
+      - tailscale_gateway_data:/var/lib/tailscale-gateway
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:18090/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   api:
     build:
       context: .
@@ -47,6 +71,10 @@ services:
       DATABASE_URL: postgres://xianyu:${POSTGRES_PASSWORD}@postgres:5432/xianyu_agent
       XIANYU_SYSTEM_USERS_FILE: /app/runtime-config/xianyu-system-users.json
       REDIS_URL: redis://redis:6379
+      TAILSCALE_GATEWAY_URL: http://tailscale-gateway:18090
+      TAILSCALE_GATEWAY_TOKEN: ${TAILSCALE_GATEWAY_TOKEN:-xianyu_tailscale_gateway_internal}
+      TAILSCALE_GATEWAY_PROXY_HOST: tailscale-gateway
+      TAILSCALE_GATEWAY_SOCKS_PORT: 18091
       OBJECT_STORAGE_ENDPOINT: http://object-storage:9000
       OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY}
       OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY}
@@ -96,6 +124,10 @@ services:
       XIANYU_SYSTEM_USERS_FILE: /app/runtime-config/xianyu-system-users.json
       DATABASE_URL: postgres://xianyu:${POSTGRES_PASSWORD}@postgres:5432/xianyu_agent
       REDIS_URL: redis://redis:6379
+      TAILSCALE_GATEWAY_URL: http://tailscale-gateway:18090
+      TAILSCALE_GATEWAY_TOKEN: ${TAILSCALE_GATEWAY_TOKEN:-xianyu_tailscale_gateway_internal}
+      TAILSCALE_GATEWAY_PROXY_HOST: tailscale-gateway
+      TAILSCALE_GATEWAY_SOCKS_PORT: 18091
       OBJECT_STORAGE_ENDPOINT: http://object-storage:9000
       OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY}
       OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY}
@@ -121,3 +153,4 @@ volumes:
   object_storage_data:
   browser_data:
   pi_skill_data:
+  tailscale_gateway_data:

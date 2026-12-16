@@ -5,7 +5,8 @@ import { purgeMemoryRepairAccount } from './auto-reply-repair-repository.js';
 import { purgeMemoryAccount } from './account-purge-memory.js';
 import type { AccountDeletionCleanup } from './account-purge-postgres.js';
 import { inviteAccessStatus } from './invite-access.js';
-import type { AccountListQuery, AccountListResult, AccountRecord, AccountScopeRecord, AdminRecord, AuditEventRecord, AutoReplyActivitySummary, AutoReplyAgentConfig, AutoReplyAgentConfigPatch, AutoReplyAgentConfigRecord, AutoReplyOutboxRecord, AutoReplyRepairPolicyBundle, AutoReplyRunDetailRecord, AutoReplyRunEventRecord, AutoReplyRunListItem, AutoReplyRunListQuery, AutoReplyRunListResult, AutoReplyRunRecord, AutoReplyRunUpdate, AutoReplyDecision, AutoReplyRunStage, AutoReplyRunStatus, AutoReplyConversationContext, AutoReplyConversationListQuery, AutoReplyConversationListResult, AutoReplyMessageContext, AutoReplyMessageListQuery, AutoReplyMessageListResult, AutoReplyOrderContext, AutoReplyOrderListQuery, AutoReplyOrderListResult, AutoReplyProductContext, AutoReplyProductListQuery, AutoReplyProductListResult, AutoReplyProductLookup, ConversationEventRecord, ConversationListQuery, ConversationListResult, ConversationRecord, ConversationTradeRole, ConversationTradeRoleSource, CouponAssetRecord, CouponBatchListQuery, CouponBatchListResult, CouponBatchMetadata, CouponBatchRecord, CouponBatchStatus, CouponBindingRecord, CouponItemRecord, CouponReservationItemRecord, CouponReservationPurpose, CouponReservationRecord, CredentialRecord, CredentialRefRecord, CredentialRefStatus, DeliveryRecord, DeliveryRecordStatus, DeliveryStatus, IdempotencyRecord, InboundInboxRecord, InboundQuarantineRecord, LoginSessionRecord, MessageListQuery, MessageListResult, MessageRecord, ModelProviderRoutingRecord, ModelProviderRoutingMode, OrderListQuery, OrderListResult, OrderRecord, OrderSource, OrderUpsertResult, ProductAutomationBatchResult, ProductAutomationConfig, ProductAutomationConfigRecord, ProductKnowledgeBaseMessageRecord, ProductListQuery, ProductListResult, ProductPatch, ProductRecord, ProductStatus, SessionRecord, Store, XianyuItemDetailPersistenceInput, XianyuOrderItem, XianyuProductItem, ProductUpsertResult, AutomationExecutionLedgerRecord } from './domain.js';
+import type { AccountProxyRecord } from './account-proxy-policy.js';
+import type { AccountListQuery, AccountListResult, AccountRecord, AccountScopeRecord, AdminRecord, AuditEventRecord, AutoReplyActivitySummary, AutoReplyAgentConfig, AutoReplyAgentConfigPatch, AutoReplyAgentConfigRecord, AutoReplyOutboxRecord, AutoReplyRepairPolicyBundle, AutoReplyRunDetailRecord, AutoReplyRunEventRecord, AutoReplyRunListItem, AutoReplyRunListQuery, AutoReplyRunListResult, AutoReplyRunRecord, AutoReplyRunUpdate, AutoReplyDecision, AutoReplyRunStage, AutoReplyRunStatus, AutoReplyConversationContext, AutoReplyConversationListQuery, AutoReplyConversationListResult, AutoReplyMessageContext, AutoReplyMessageListQuery, AutoReplyMessageListResult, AutoReplyOrderContext, AutoReplyOrderListQuery, AutoReplyOrderListResult, AutoReplyProductContext, AutoReplyProductListQuery, AutoReplyProductListResult, AutoReplyProductLookup, ConversationEventRecord, ConversationListQuery, ConversationListResult, ConversationRecord, ConversationTradeRole, ConversationTradeRoleSource, CouponAssetRecord, CouponBatchListQuery, CouponBatchListResult, CouponBatchMetadata, CouponBatchRecord, CouponBatchStatus, CouponBindingRecord, CouponItemRecord, CouponReservationItemRecord, CouponReservationPurpose, CouponReservationRecord, CredentialRecord, CredentialRefRecord, CredentialRefStatus, DeliveryRecord, DeliveryRecordStatus, DeliveryStatus, IdempotencyRecord, InboundInboxRecord, InboundQuarantineRecord, LoginSessionRecord, MessageListQuery, MessageListResult, MessageRecord, ModelProviderRoutingRecord, ModelProviderRoutingMode, OrderListQuery, OrderListResult, OrderRecord, OrderSource, OrderUpsertResult, ProductAutomationBatchResult, ProductAutomationConfig, ProductAutomationConfigRecord, ProductKnowledgeBaseMessageRecord, ProductListQuery, ProductListResult, ProductPatch, ProductRecord, ProductStatus, RecordAccountProxyCheckInput, SessionRecord, Store, UpsertAccountProxyInput, XianyuItemDetailPersistenceInput, XianyuOrderItem, XianyuProductItem, ProductUpsertResult, AutomationExecutionLedgerRecord } from './domain.js';
 import { autoReplyStageForStatus } from './domain.js';
 import type { AccountVerificationRisk, CredentialRefreshUpdate, VerificationRecoveryRequest } from './domain.js';
 import { projectAutoReplyRun } from './auto-reply-activity-projection.js';
@@ -118,6 +119,7 @@ export class MemoryStore implements Store {
   private readonly admins = new Map<string, AdminRecord>();
   private readonly sessions = new Map<string, SessionRecord>();
   private readonly accounts = new Map<string, AccountRecord>();
+  private readonly accountProxies = new Map<string, AccountProxyRecord>();
   private readonly loginSessions = new Map<string, LoginSessionRecord>();
   private readonly credentials = new Map<string, CredentialRecord>();
   private readonly credentialRefs = new Map<string, CredentialRefRecord>();
@@ -2661,5 +2663,115 @@ export class MemoryStore implements Store {
     let candidate = 1;
     while (used.has(candidate)) candidate += 1;
     return String(candidate);
+  }
+
+  async getAccountProxy(adminId: string, accountId: string): Promise<AccountProxyRecord | undefined> {
+    if (!await this.hasAccountScope(adminId, accountId)) return undefined;
+    const record = this.accountProxies.get(accountId);
+    return record ? { ...record } : undefined;
+  }
+
+  async listAccountProxies(adminId: string, accountIds: string[]): Promise<AccountProxyRecord[]> {
+    const unique = [...new Set(accountIds.filter(Boolean))];
+    const rows: AccountProxyRecord[] = [];
+    for (const accountId of unique) {
+      if (!await this.hasAccountScope(adminId, accountId)) continue;
+      const record = this.accountProxies.get(accountId);
+      if (record) rows.push({ ...record });
+    }
+    return rows;
+  }
+
+  async countSharedAccountProxyEndpoints(adminId: string, accountId: string, host: string, port: number): Promise<number> {
+    const targetHost = host.trim().toLowerCase();
+    let count = 0;
+    for (const record of this.accountProxies.values()) {
+      if (record.accountId === accountId || record.mode !== 'proxy') continue;
+      if ((record.host ?? '').toLowerCase() !== targetHost || record.port !== port) continue;
+      if (!await this.hasAccountScope(adminId, record.accountId)) continue;
+      count += 1;
+    }
+    return count;
+  }
+
+  async countSharedTailscaleExitNodes(adminId: string, accountId: string, exitNodeIp: string): Promise<number> {
+    const targetIp = exitNodeIp.trim().toLowerCase();
+    let count = 0;
+    for (const record of this.accountProxies.values()) {
+      if (record.accountId === accountId || record.mode !== 'tailscale_exit_node') continue;
+      if ((record.exitNodeIp ?? '').toLowerCase() !== targetIp) continue;
+      if (!await this.hasAccountScope(adminId, record.accountId)) continue;
+      count += 1;
+    }
+    return count;
+  }
+
+  async upsertAccountProxy(input: UpsertAccountProxyInput): Promise<AccountProxyRecord> {
+    if (!await this.hasAccountScope(input.adminId, input.accountId)) {
+      throw new Error('ACCOUNT_SCOPE_FORBIDDEN');
+    }
+    const existing = this.accountProxies.get(input.accountId);
+    const currentVersion = existing?.configVersion ?? 1;
+    if (input.expectedConfigVersion !== undefined && input.expectedConfigVersion !== currentVersion) {
+      throw new Error('ACCOUNT_PROXY_VERSION_CONFLICT');
+    }
+    const now = new Date().toISOString();
+    const nextVersion = existing ? existing.configVersion + 1 : 2;
+    const endpointChanged = !existing
+      || existing.mode !== input.mode
+      || existing.protocol !== input.protocol
+      || existing.host !== input.host
+      || existing.port !== input.port
+      || existing.username !== input.username
+      || existing.passwordFingerprint !== input.passwordFingerprint
+      || existing.exitNodeIp !== input.exitNodeIp;
+    const next: AccountProxyRecord = {
+      accountId: input.accountId,
+      mode: input.mode,
+      ...(input.mode === 'proxy' ? {
+        protocol: input.protocol,
+        host: input.host,
+        port: input.port,
+        username: input.username,
+        passwordCiphertext: input.passwordCiphertext,
+        passwordFingerprint: input.passwordFingerprint,
+      } : {}),
+      ...(input.mode === 'tailscale_exit_node' ? {
+        exitNodeIp: input.exitNodeIp,
+        exitNodeName: input.exitNodeName,
+      } : {}),
+      failClosed: input.failClosed,
+      configVersion: nextVersion,
+      ...(!endpointChanged && existing ? {
+        lastCheckStatus: existing.lastCheckStatus,
+        lastExitIp: existing.lastExitIp,
+        lastLatencyMs: existing.lastLatencyMs,
+        lastCheckedAt: existing.lastCheckedAt,
+        lastErrorCode: existing.lastErrorCode,
+        lastErrorMessage: existing.lastErrorMessage,
+      } : {}),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    this.accountProxies.set(input.accountId, next);
+    return { ...next };
+  }
+
+  async recordAccountProxyCheck(input: RecordAccountProxyCheckInput): Promise<AccountProxyRecord | undefined> {
+    if (!await this.hasAccountScope(input.adminId, input.accountId)) return undefined;
+    const existing = this.accountProxies.get(input.accountId);
+    if (!existing) return undefined;
+    const updated: AccountProxyRecord = {
+      ...existing,
+      lastCheckStatus: input.status,
+      lastExitIp: input.exitIp,
+      lastLatencyMs: input.latencyMs,
+      lastCheckedAt: input.checkedAt,
+      lastErrorCode: input.status === 'ok' ? undefined : input.errorCode,
+      lastErrorMessage: input.status === 'ok' ? undefined : input.errorMessage,
+      updatedAt: new Date().toISOString(),
+    };
+    this.accountProxies.set(input.accountId, updated);
+    return { ...updated };
   }
 }

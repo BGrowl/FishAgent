@@ -8,6 +8,8 @@ import { classifyXianyuFailure } from './xianyu-account-health.js';
 import type { MessageService } from './messages.js';
 import type { AutoReplyProcessResult, AutoReplyService } from './auto-reply.js';
 import { XianyuImClient, XianyuImMessageEvent, XianyuImReadReceiptEvent, XianyuImCredential, type XianyuImClientOptions, XIANYU_IM_TOKEN_API } from './xianyu-im.js';
+import type { AccountProxyService } from './account-proxy-service.js';
+import { isAccountProxyError } from './account-proxy-policy.js';
 import { hasXianyuStructuredSystemMarker, matchesXianyuOrderStatus, parseXianyuSystemMessageKind } from './xianyu-system-message.js';
 import { XianyuMtopClient } from './xianyu-mtop.js';
 import type { ProductAutomationImEventResult, ProductAutomationTrigger } from './product-automation-trigger.js';
@@ -43,6 +45,7 @@ async function prepareImSend<T>(work: () => Promise<T>): Promise<T> {
 export class XianyuImService {
   private readonly clients = new Map<string, XianyuImClient>();
   private readonly clientInFlight = new Map<string, Promise<XianyuImClient>>();
+  private readonly clientResetEpoch = new Map<string, number>();
   private readonly verificationInFlight = new Map<string, Promise<XianyuVerificationBrowserResult>>();
   private readonly verificationRetryAfter = new Map<string, number>();
   private readonly recoveryInFlight = new Map<string, Promise<void>>();
@@ -81,6 +84,7 @@ export class XianyuImService {
     private readonly imClientFactory: (options: XianyuImClientOptions) => XianyuImClient = options => new XianyuImClient(options),
     tradeRoleResolver?: ConversationTradeRoleResolver,
     maxAutoReplyMessageAgeMs = DEFAULT_AUTO_REPLY_MAX_MESSAGE_AGE_MS,
+    private readonly accountProxy?: Pick<AccountProxyService, 'getWebSocketFactoryForAccount' | 'recordRuntimeTransportOutcome'>,
   ) {
     this.maxAutoReplyMessageAgeMs = maxAutoReplyMessageAgeMs > 0 ? maxAutoReplyMessageAgeMs : DEFAULT_AUTO_REPLY_MAX_MESSAGE_AGE_MS;
     this.tradeRoleResolver = tradeRoleResolver ?? new ConversationTradeRoleResolver(
@@ -734,11 +738,25 @@ export class XianyuImService {
   async resetClient(adminId: string, accountId: string): Promise<void> {
     if (this.ownerClient) return this.ownerClient.call('resetClient', [adminId, accountId]);
     const key = `${adminId}:${accountId}`;
+    this.clientResetEpoch.set(key, (this.clientResetEpoch.get(key) ?? 0) + 1);
+    const inFlight = this.clientInFlight.get(key);
+    this.clientInFlight.delete(key);
     const client = this.clients.get(key);
-    if (!client) return;
     this.clients.delete(key);
     this.stopTransportHeartbeat(key);
-    await client.disconnect();
+    if (client) {
+      await (typeof client.dispose === 'function' ? client.dispose() : client.disconnect()).catch(() => undefined);
+    }
+    if (inFlight) {
+      const settled = await inFlight.catch(() => undefined);
+      if (settled && settled !== client) {
+        await (typeof settled.dispose === 'function' ? settled.dispose() : settled.disconnect()).catch(() => undefined);
+      }
+      const leaked = this.clients.get(key);
+      if (leaked && leaked === settled) {
+        this.clients.delete(key);
+      }
+    }
   }
 
   private async getConversation(adminId: string, accountId: string, conversationId: string): Promise<ConversationRecord> {
@@ -765,14 +783,15 @@ export class XianyuImService {
         await this.markAccountFailure(adminId, accountId, error, 'im_listener');
         if (this.clients.get(key) === existing) this.clients.delete(key);
         // Existing clients can schedule their own reconnect timer before
-        // connect() rejects. Stop that timer before dropping the reference;
-        // otherwise every retry can launch another verification browser.
-        await existing.disconnect().catch(() => undefined);
+        // connect() rejects. Permanently retire that client before dropping
+        // the reference so it can never resurrect on a stale transport.
+        await (typeof existing.dispose === 'function' ? existing.dispose() : existing.disconnect()).catch(() => undefined);
       }
     }
     const inFlight = this.clientInFlight.get(key);
     if (inFlight) return inFlight;
 
+    const resetEpoch = this.clientResetEpoch.get(key) ?? 0;
     const connectPromise = (async () => {
       try {
         const account = await this.store.getAccount(adminId, accountId);
@@ -791,9 +810,16 @@ export class XianyuImService {
         let verificationSessionId = this.credentialVerificationSessions.get(credential);
         credential = structuredClone(credential);
         let connectionAttemptStartedAt = new Date().toISOString();
+        const proxyTransport = this.accountProxy
+          ? await this.accountProxy.getWebSocketFactoryForAccount(adminId, accountId)
+          : undefined;
         const client = this.imClientFactory({
           accountId,
           credential: toImCredential(credential),
+          ...(proxyTransport?.resolved.mode === 'proxy' ? {
+            fetch: proxyTransport.fetch,
+            webSocketFactory: proxyTransport.webSocketFactory as XianyuImClientOptions['webSocketFactory'],
+          } : {}),
           selfUserIds: [account.sellerRef, account.platformUserId].filter((value): value is string => Boolean(value)),
           refreshCredential: async () => {
             const current = await this.store.getCredential(adminId, accountId);
@@ -817,6 +843,9 @@ export class XianyuImService {
               const generationNow = await this.store.getCredential(adminId, accountId);
               if (generationNow?.generation !== generation || generationNow?.status !== 'active') return;
               if (status === 'connected' && !client.connected) return;
+              if (status === 'connected' && proxyTransport?.resolved.mode === 'proxy') {
+                void this.accountProxy?.recordRuntimeTransportOutcome({ adminId, accountId, ok: true });
+              }
               if (status === 'connecting' || status === 'reconnecting') connectionAttemptStartedAt = new Date().toISOString();
               const transport = status === 'connected' ? 'connecting' : status === 'connecting' || status === 'reconnecting' ? 'connecting' : status === 'failed' ? 'failed' : 'disconnected';
               this.stopTransportHeartbeat(key);
@@ -866,12 +895,16 @@ export class XianyuImService {
         try { await client.connect(); } catch (error) {
           if (verificationSessionId) await this.verificationBrowser?.failSession?.(verificationSessionId, 'VERIFICATION_IM_REGISTRATION_FAILED');
           if (this.clients.get(key) === client) this.clients.delete(key);
-          // A failed bootstrap can schedule the client's internal reconnect
-          // timer before surfacing the original error. Stop that client here
-          // so a validation challenge cannot spawn orphan browser windows in
-          // the background after the request has already failed.
-          await client.disconnect().catch(() => undefined);
+          await (typeof client.dispose === 'function' ? client.dispose() : client.disconnect()).catch(() => undefined);
           throw error;
+        }
+        if ((this.clientResetEpoch.get(key) ?? 0) !== resetEpoch || this.deletedAccounts.has(accountId) || this.closed) {
+          await (typeof client.dispose === 'function' ? client.dispose() : client.disconnect()).catch(() => undefined);
+          throw new ServiceError(409, 'XIANYU_IM_CLIENT_RESET', 'IM 连接已重置，正在使用最新代理配置重连');
+        }
+        const superseded = this.clients.get(key);
+        if (superseded && superseded !== client) {
+          await (typeof superseded.dispose === 'function' ? superseded.dispose() : superseded.disconnect()).catch(() => undefined);
         }
         this.clients.set(key, client);
         return client;
@@ -1138,6 +1171,9 @@ export class XianyuImService {
         || normalizedCode === HISTORICAL_MESSAGE_IGNORED
         || normalizedCode === 'AUTO_REPLY_DISABLED'
       ) return;
+      if (isAccountProxyError(error)) {
+        void this.accountProxy?.recordRuntimeTransportOutcome({ adminId, accountId, ok: false, errorCode: error.code, errorMessage: error.message });
+      }
       const classification = classifyXianyuFailure({ errorCode: normalizedCode });
       if (classification.kind === 'verification_required') {
         await this.store.recordAccountRisk({ adminId, accountId, code: normalizedCode.slice(0, 120), source, expectedGeneration });
