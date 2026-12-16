@@ -27,6 +27,7 @@
   <a href="#命令速查">命令速查</a> &nbsp;·&nbsp;
   <a href="#部署与文档">部署与文档</a> &nbsp;·&nbsp;
   <a href="#star-趋势">Star 趋势</a> &nbsp;·&nbsp;
+  <a href="#交流群与赞赏支持">交流群与赞赏支持</a> &nbsp;·&nbsp;
   <a href="#贡献者">贡献者</a>
 </p>
 
@@ -146,24 +147,38 @@ flowchart LR
   <tr>
     <td width="50%" valign="top">
       <img src="docs/readme/dashboard.png" alt="经营仪表盘" width="100%" />
-      <p align="center"><strong>经营仪表盘</strong><br /><sub>销售额趋势、AI 闭环率、待人工风险与商品交付状态总览</sub></p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/readme/product-publish.png" alt="AI 协作发布商品" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <p align="center"><strong>经营仪表盘</strong><br /><sub>销售额趋势、AI 闭环率、待人工风险与商品交付状态总览</sub></p>
+    </td>
+    <td width="50%" align="center">
       <p align="center"><strong>AI 协作发布商品</strong><br /><sub>自动类目识别、多图管理与一键 AI 文案优化</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/readme/product-confirmation.png" alt="商品发布二次确认" width="100%" />
-      <p align="center"><strong>商品发布二次确认</strong><br /><sub>提交前核验账号、价格与发布队列，防误操作</sub></p>
+      <img src="docs/readme/network-proxy.png" alt="本地网络代理：通过 Tailscale 选择手机出口设备并测试出口 IP" width="100%" />
     </td>
     <td width="50%" valign="top">
       <img src="docs/readme/settings.png" alt="自动回复 Agent 与模型设置" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <p align="center"><strong>本地网络代理</strong><br /><sub>按账号绑定手机或自定义代理出口，支持出口 IP 检测与断网不回退</sub></p>
+    </td>
+    <td width="50%" align="center">
       <p align="center"><strong>Agent 与系统设置</strong><br /><sub>提示词、工具调用上限、超时参数、模型主备与邀请码治理</sub></p>
     </td>
   </tr>
 </table>
+
+每个闲鱼账号可独立选择 **Tailscale 手机出口节点**或 **SOCKS5 / HTTP(S) 代理**，让服务器侧该账号的闲鱼请求经指定设备的网络出口访问。进入「账号管理 → 代理」或「设置 → 网络代理」，选择出口设备、测试连通性并核对出口 IP 后保存。开启代理后，代理不可用时请求会报错，不回退服务器直连；AI 模型、对象存储与内部服务不经过账号代理。详见 [网络代理配置指南](docs/operations/account-proxy-tailscale-guide.md)。
 
 <details>
 <summary><strong>展开查看其余控制台页面（Workspace · 账号管理 · 在线聊天 · 商品目录 · 卡券管理 · 订单管理）</strong></summary>
@@ -312,6 +327,7 @@ FishAgent/
 | **AI Agent 与模型治理** | [自动回复 Agent 设计](docs/agent/auto-reply/design.md) · [模型主备切换](docs/model-provider-failover-v2.md) |
 | **Workspace 与商品发布** | [Workspace 能力与权限](docs/agent/workspace/WS-VS-05-platform-takeover.md) · [商品发布确认流程](docs/agent/workspace/WS-VS-02-product-publish-confirmation.md) |
 | **履约交付与账号治理** | [商品自动化约定](docs/automation/product-automation-contract.md) · [自动化交付运维](docs/automation/delivery-cutover-runbook.md) · [邀请码与用户隔离](docs/invite-registration/PLAN.md) |
+| **账号网络代理** | [Tailscale 手机出口节点与自定义代理配置](docs/operations/account-proxy-tailscale-guide.md) |
 | **安全、风控与生产运维** | [生产部署指南](docs/operations/production-deployment.md) · [密码登录与授权恢复](docs/operations/password-login-investigation-20261105.md) · [系统用户 ID 池](docs/operations/xianyu-system-users.md) · [记录保留与清理](docs/operations/record-retention.md) |
 | **研发协作规范** | [项目协作与工程规则](AGENTS.md) · [项目经验与回归约束](docs/PROJECT_LESSONS.md) |
 
@@ -335,6 +351,32 @@ FishAgent/
 
 ---
 
+## 交流群与赞赏支持
+
+欢迎加入「闲鱼自动运营」微信群，交流部署使用、功能建议与运营经验。如果 FishAgent 对你有帮助，也欢迎自愿赞赏支持项目维护。
+
+### 微信群
+
+<p align="center">
+  <img src="docs/readme/wechat-group.png" alt="闲鱼自动运营微信群二维码" width="280" />
+</p>
+
+<p align="center">扫码加入微信群，交流 FishAgent 使用经验</p>
+
+> 微信群二维码标注有效期至 **2026 年 12 月 23 日**。如已过期，请通过 [Issue](https://github.com/chemmhi/FishAgent/issues) 反馈更新。
+
+---
+
+### 赞赏支持
+
+<p align="center">
+  <img src="docs/readme/sponsor.png" alt="chemmhi 的微信赞赏码" width="280" />
+</p>
+
+<p align="center">如果觉得好用，欢迎请作者喝杯咖啡</p>
+
+---
+
 ## 贡献者
 
 感谢每一位为 FishAgent 贡献代码、文档、问题反馈与改进建议的开发者。下方贡献者列表基于 GitHub 统计**自动更新**：
@@ -342,25 +384,6 @@ FishAgent/
 <a href="https://github.com/chemmhi/FishAgent/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=chemmhi/FishAgent" alt="FishAgent 贡献者列表" />
 </a>
-
-### 社区贡献补充
-
-<sub>以下贡献者已合入 PR，因提交邮箱尚未绑定 GitHub 账号而暂未出现在自动统计中，此处手动补录：</sub>
-
-<table>
-  <tr>
-    <td align="center" width="180">
-      <a href="https://github.com/humandhdx">
-        <img src="https://avatars.githubusercontent.com/u/93463449?v=4&s=128" width="56" height="56" alt="humandhdx" /><br />
-        <strong>@humandhdx</strong>
-      </a><br />
-      <sub><a href="https://github.com/chemmhi/FishAgent/pull/10">买卖角色识别与门禁 (#10)</a></sub>
-    </td>
-  </tr>
-</table>
-
-> [!NOTE]
-> **欢迎参与贡献**：欢迎通过 [Pull Request](https://github.com/chemmhi/FishAgent/pulls) 或 [Issue](https://github.com/chemmhi/FishAgent/issues) 提交功能改进、缺陷修复与文档完善。提交前请确认本地 Git `user.email` 已绑定至你的 GitHub 账号（合入 `main` 后将自动展示在上方贡献者列表中），并遵循 [项目协作与工程规则](AGENTS.md)。
 
 ---
 
