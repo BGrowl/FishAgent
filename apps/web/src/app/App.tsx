@@ -24,6 +24,7 @@ import { SettingsPage } from '../features/settings/components/SettingsPage';
 import { AccountContextProvider } from './account-context';
 import { AccountRiskFeedback } from './AccountRiskFeedback';
 import { ToastProvider } from '../shared/ui/ToastProvider';
+import { useEscapeDismiss } from '../shared/ui/useEscapeDismiss';
 import { navItems, pathForPage, type PageKey } from './navigation';
 import { createDashboardApi } from '../features/dashboard/api';
 import { createMockDashboardApi } from '../features/dashboard/api.mock';
@@ -126,6 +127,18 @@ export function AuthenticatedShell({ admin, onLogout = async () => undefined, lo
   const adminEmail = admin?.email ?? '—';
   const adminInitial = Array.from(adminName)[0] ?? '管';
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+
+  useEscapeDismiss(accountMenuOpen, () => setAccountMenuOpen(false));
+  useEffect(() => {
+    if (!accountMenuOpen || typeof document === 'undefined') return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('.desktop-account-anchor, .mobile-account-anchor')) return;
+      setAccountMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [accountMenuOpen]);
 
   async function handleLogout() {
     setAccountMenuOpen(false);

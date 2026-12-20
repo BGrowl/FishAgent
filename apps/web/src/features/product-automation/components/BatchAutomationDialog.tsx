@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useEscapeDismiss } from '../../../shared/ui/useEscapeDismiss';
 import { InputField } from '../../../shared/ui/InputField';
 import type { AutomationRuleKey, AutomationRuleState, ProductAutomationBatchUpdate } from '../types';
 
@@ -14,6 +15,7 @@ export function BatchAutomationDialog({ open, productIds, onCancel, onSave, erro
   const [enabled, setEnabled] = useState<Record<AutomationRuleKey, boolean>>({ delivery: false, reprice: false, gift: false, review: false });
   const [saving, setSaving] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  useEscapeDismiss(open && !saving, onCancel);
   if (!open) return null;
   const rulesPayload: Record<AutomationRuleKey, AutomationRuleState> = { delivery: { enabled: enabled.delivery, couponIds: [] }, reprice: { enabled: enabled.reprice, targetPriceMinor: 990, repriceMessage: '已为您调整价格，请及时付款' }, gift: { enabled: enabled.gift, couponIds: [] }, review: { enabled: enabled.review, reviewInitialMinutes: 72 * 60, reviewRepeatMinutes: 24 * 60, reviewMaxCount: 1, reviewMessage: '商品已经发出，如果使用满意，麻烦帮忙点个好评～' } };
   const submit = async () => { setSaving(true); setLocalError(null); try { const result = await onSave({ productIds, apply, rules: rulesPayload }); if (result === null || result === false) { setSaving(false); setLocalError(error ?? '批量自动化配置保存失败，请重试'); } } catch (cause) { setSaving(false); setLocalError(cause instanceof Error ? cause.message : '批量自动化配置保存失败，请重试'); } };

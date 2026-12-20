@@ -1,3 +1,4 @@
+import { useEscapeDismiss } from '../../../shared/ui/useEscapeDismiss';
 import type { OrderVM } from '../types';
 import { formatOrderDate } from './order-date';
 
@@ -9,6 +10,7 @@ const labels = {
 } as const;
 
 export function OrderDetailDrawer({ order, phase, error, onClose, onRetry }: { order: OrderVM | null; phase: 'idle' | 'loading' | 'success' | 'error' | 'forbidden'; error: { message: string } | null; onClose: () => void; onRetry: () => void }) {
+  useEscapeDismiss(phase !== 'idle', onClose);
   if (phase === 'idle') return null;
   return <div className="orders-drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <aside className="orders-drawer" role="dialog" aria-modal="true" aria-label="订单详情">

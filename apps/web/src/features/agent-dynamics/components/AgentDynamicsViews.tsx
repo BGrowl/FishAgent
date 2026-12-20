@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useEscapeDismiss } from '../../../shared/ui/useEscapeDismiss';
 import { AgentDynamicsDropdown } from './AgentDynamicsDropdown';
 import { SearchField } from '../../../shared/ui/SearchField';
 import type {
@@ -141,6 +142,7 @@ function RunTableRow({ row, onOpen }: { row: AgentDynamicsRunRowVM; onOpen: () =
 }
 
 export function RunDrawer({ detail, onClose, onRetry, onOpenChat }: { detail: { phase: AgentDynamicsDetailState['phase']; data: AgentDynamicsRunDetailVM | null; error: AgentDynamicsLoadError | null; }; onClose: () => void; onRetry: () => void; onOpenChat: (path?: string) => void }) {
+  useEscapeDismiss(detail.phase !== 'idle', onClose);
   return <div className={`agent-dynamics-drawer-backdrop ${detail.phase !== 'idle' ? 'open' : ''}`} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <aside className="agent-dynamics-drawer" role="dialog" aria-modal="true" aria-label="运行详情">
       {detail.phase === 'loading' ? <div className="agent-dynamics-drawer-state"><span className="agent-dynamics-spinner" />正在读取运行详情…</div> : detail.error ? <div className="agent-dynamics-drawer-state"><strong>{detail.error.message}</strong>{detail.error.retryable && <button type="button" className="agent-dynamics-btn primary" onClick={onRetry}>重试</button>}</div> : detail.data ? <RunDrawerContent detail={detail.data} onClose={onClose} onOpenChat={onOpenChat} /> : null}

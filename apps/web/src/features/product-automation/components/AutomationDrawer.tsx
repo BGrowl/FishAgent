@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ProductCouponVM, ProductVM } from '../../products/types';
 import { InputField } from '../../../shared/ui/InputField';
 import { TextAreaField } from '../../../shared/ui/TextAreaField';
+import { useEscapeDismiss } from '../../../shared/ui/useEscapeDismiss';
 import { CouponPickerDialog } from './CouponPickerDialog';
 import type { AutomationCoupon, AutomationRuleKey, ProductAutomationConfig, ProductAutomationUpdate } from '../types';
 import { firstAutomationErrorTab, validateAutomationFields, type AutomationFieldErrors, type AutomationRuleErrors } from '../validation';
@@ -36,6 +37,10 @@ export function AutomationDrawer({ open, product, accountLabel = '当前账号',
   const [fieldErrors, setFieldErrors] = useState<AutomationFieldErrors>({});
   const panelRef = useRef<HTMLElement>(null);
   const focusErrorRequested = useRef(false);
+  useEscapeDismiss(open && Boolean(product), () => {
+    if (couponTarget) setCouponTarget(null);
+    else if (savePhase !== 'saving') onClose(draft);
+  });
 
   useEffect(() => {
     if (open) {
