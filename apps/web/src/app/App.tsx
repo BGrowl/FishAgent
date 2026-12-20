@@ -225,7 +225,7 @@ export function renderAuthenticatedPage({ adminRole, page, accountsApi, products
     case 'workspace':
       return <WorkspacePage api={workspaceApi} />;
     case 'orders':
-      return <OrdersPage api={ordersApi} />;
+      return <OrdersPage api={ordersApi} onNavigate={onNavigate} />;
     case 'settings':
       return <SettingsPage adminRole={adminRole} inviteApi={inviteApi} api={settingsApi} agentApi={autoReplyAgentSettingsApi} openaiApi={openaiSettingsApi} proxyApi={accountProxyApi} modelApi={modelProviderApi} />;
     case 'agent-dynamics':
