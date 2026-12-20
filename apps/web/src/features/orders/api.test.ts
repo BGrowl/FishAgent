@@ -70,4 +70,19 @@ describe('orders api', () => {
     expect(calls[0]?.body).toEqual({ accountId: 'ACCOUNT-A' });
     expect((calls[0]?.init?.headers as Record<string, string>)['Idempotency-Key']).toMatch(/^order-refresh-ACCOUNT-A-/);
   });
+
+  it('maps skuSpec from camelCase and snake_case order payloads', async () => {
+    const api = createOrdersApi({
+      get: async <T>() => ({
+        items: [
+          { orderNo: 'O-SKU-1', accountId: 'A', buyerId: 'B', itemId: 'I-1', itemTitle: '商品一', skuSpec: '规格:120 点', amountMinor: 100, paymentStatus: 'paid', orderStatus: 'open', deliveryStatus: 'pending', afterSalesStatus: 'none', createdAt: '2026-09-20T09:00:00Z', configVersion: 1 },
+          { orderNo: 'O-SKU-2', accountId: 'A', buyerId: 'B', itemId: 'I-2', itemTitle: '商品二', sku_spec: '颜色:红色', amountMinor: 100, paymentStatus: 'paid', orderStatus: 'open', deliveryStatus: 'pending', afterSalesStatus: 'none', createdAt: '2026-09-20T09:00:00Z', configVersion: 1 },
+          { orderNo: 'O-SKU-3', accountId: 'A', buyerId: 'B', itemId: 'I-3', itemTitle: '商品三', skuSpec: '   ', amountMinor: 100, paymentStatus: 'paid', orderStatus: 'open', deliveryStatus: 'pending', afterSalesStatus: 'none', createdAt: '2026-09-20T09:00:00Z', configVersion: 1 },
+        ],
+      }) as T,
+      post: async <T>() => undefined as T,
+    });
+    const page = await api.list({ accountId: 'A', page: 1, pageSize: 20 });
+    expect(page.items.map((item) => item.skuSpec)).toEqual(['规格:120 点', '颜色:红色', undefined]);
+  });
 });
