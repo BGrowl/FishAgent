@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { OrderDetailDrawer } from './OrderDetailDrawer';
 import type { OrderVM } from '../types';
 
-const order: OrderVM = {
-  orderNo: 'O-SPA-1',
+const baseOrder: OrderVM = {
+  orderNo: 'O-SKU-1',
   accountId: 'A',
   accountName: '测试账号',
   buyerId: 'buyer-1',
@@ -23,10 +23,32 @@ const order: OrderVM = {
   configVersion: 1,
 };
 
-describe('OrderDetailDrawer conversation link', () => {
+describe('OrderDetailDrawer', () => {
+  it('renders order skuSpec when present', () => {
+    const html = renderToStaticMarkup(createElement(OrderDetailDrawer, {
+      order: { ...baseOrder, skuSpec: '规格:120 点' },
+      phase: 'success',
+      error: null,
+      onClose: vi.fn(),
+      onRetry: vi.fn(),
+    }));
+    expect(html).toContain('<dt>商品规格</dt><dd>规格:120 点</dd>');
+  });
+
+  it('renders a clear fallback when order skuSpec is missing', () => {
+    const html = renderToStaticMarkup(createElement(OrderDetailDrawer, {
+      order: baseOrder,
+      phase: 'success',
+      error: null,
+      onClose: vi.fn(),
+      onRetry: vi.fn(),
+    }));
+    expect(html).toContain('<dt>商品规格</dt><dd>暂无规格信息</dd>');
+  });
+
   it('keeps an accessible href for middle-click and new-tab navigation', () => {
     const html = renderToStaticMarkup(createElement(OrderDetailDrawer, {
-      order,
+      order: baseOrder,
       phase: 'success',
       error: null,
       onClose: vi.fn(),
@@ -39,7 +61,7 @@ describe('OrderDetailDrawer conversation link', () => {
 
   it('renders fallback text when the order has no linked conversation', () => {
     const html = renderToStaticMarkup(createElement(OrderDetailDrawer, {
-      order: { ...order, conversationId: undefined },
+      order: { ...baseOrder, conversationId: undefined },
       phase: 'success',
       error: null,
       onClose: vi.fn(),

@@ -75,14 +75,13 @@ body .app-viewport .products-domain .products-placeholder { font-size: 14px; lin
 body .app-viewport .products-domain .products-status { font-size: 12px; line-height: 1.5; }
 body .app-viewport .products-domain .btn,
 body .app-viewport .products-domain .ui-button { font-size: 13px; line-height: 1.45; }
-.products-state { display: grid; flex: 1 1 auto; align-content: center; justify-content: center; justify-items: center; gap: 6px; align-self: stretch; width: 100%; min-height: 0; box-sizing: border-box; padding: 28px; color: var(--sub); text-align: center; }
+.products-state { display: grid; flex: 1 1 auto; align-content: center; justify-content: center; justify-items: center; gap: 6px; align-self: stretch; width: 100%; min-height: 0; box-sizing: border-box; padding: 28px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--sub); text-align: center; }
+.products-state.products-state-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 14px; line-height: 1.6; }
 .products-state span { max-width: 420px; line-height: 1.6; }
 .products-state strong, .products-detail-state strong { color: var(--text); font-size: 13px; }
 .products-state span { font-size: 11px; }
 .products-error { color: var(--danger); }
 .products-error span { color: var(--sub); }
-.products-skeleton { width: 92%; height: 38px; border-radius: 8px; background: linear-gradient(90deg, var(--bg), #fff, var(--bg)); background-size: 200% 100%; animation: products-shimmer 1.4s ease-in-out infinite; }
-@keyframes products-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .products-detail-backdrop { position: fixed; inset: 0; z-index: 20; display: flex; justify-content: flex-end; background: rgba(22, 30, 44, .28); }
 .products-detail-panel { width: min(460px, 100vw); height: 100%; padding: 22px; box-sizing: border-box; overflow-y: auto; background: #fff; box-shadow: -10px 0 30px rgba(15, 23, 42, .15); }
 .products-detail-panel .eyebrow { font-size: 12px; line-height: 1.5; }
