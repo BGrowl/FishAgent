@@ -19,6 +19,7 @@ const baseOrder: OrderVM = {
   afterSalesStatus: 'none',
   deliveryType: 'coupon_only',
   createdAt: '2026-09-20T09:00:00Z',
+  conversationId: 'cid/123 456',
   configVersion: 1,
 };
 
@@ -43,5 +44,29 @@ describe('OrderDetailDrawer', () => {
       onRetry: vi.fn(),
     }));
     expect(html).toContain('<dt>商品规格</dt><dd>暂无规格信息</dd>');
+  });
+
+  it('keeps an accessible href for middle-click and new-tab navigation', () => {
+    const html = renderToStaticMarkup(createElement(OrderDetailDrawer, {
+      order: baseOrder,
+      phase: 'success',
+      error: null,
+      onClose: vi.fn(),
+      onRetry: vi.fn(),
+      onOpenConversation: vi.fn(),
+    }));
+    expect(html).toContain('href="/messages?conversationId=cid%2F123%20456"');
+    expect(html).toContain('打开聊天会话');
+  });
+
+  it('renders fallback text when the order has no linked conversation', () => {
+    const html = renderToStaticMarkup(createElement(OrderDetailDrawer, {
+      order: { ...baseOrder, conversationId: undefined },
+      phase: 'success',
+      error: null,
+      onClose: vi.fn(),
+      onRetry: vi.fn(),
+    }));
+    expect(html).toContain('暂无关联会话');
   });
 });
