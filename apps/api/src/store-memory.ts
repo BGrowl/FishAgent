@@ -823,6 +823,7 @@ export class MemoryStore implements Store {
     const now = input.syncedAt;
     if (existing) {
       const previousReviewedAt = existing.reviewedAt;
+      const previousSkuSpec = existing.skuSpec;
       const previousDeliveryType = existing.deliveryType;
       const previousDeliveryFailReason = existing.deliveryFailReason;
       Object.assign(existing, { ...input.item, conversationId, productId: linkedProductId ?? existing.productId, accountId: input.accountId, accountName: input.accountName ?? existing.accountName, updatedAt: now, source: 'xianyu' as const, sourcePayloadDigest: input.item.sourcePayloadDigest, configVersion: existing.configVersion + 1 });
@@ -835,6 +836,7 @@ export class MemoryStore implements Store {
         existing.deliveryFailReason = input.item.deliveryFailReason ?? previousDeliveryFailReason;
       }
       existing.reviewedAt = input.item.reviewedAt ?? previousReviewedAt;
+      existing.skuSpec = input.item.skuSpec ?? previousSkuSpec;
       return { action: 'updated', order: this.enrichOrder(existing) };
     }
     const order: OrderRecord = { ...input.item, conversationId, productId: linkedProductId, id: createId(), accountId: input.accountId, accountName: input.accountName, updatedAt: input.item.updatedAt ?? now, configVersion: 1, source: 'xianyu' };

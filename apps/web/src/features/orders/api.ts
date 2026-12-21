@@ -70,6 +70,7 @@ function mapOrder(raw: unknown, fallbackAccountId?: string): OrderVM {
   const rawItemTitle = firstNonBlankString(item.displayItemTitle, item.display_item_title, item.itemTitle, item.item_title, item.itemName, item.item_name, item.productName, item.product_name, item.goodsTitle, item.goods_title, item.productTitle, item.product_title, item.auctionTitle, item.auction_title, item.title, nestedItemTitle(item));
   const itemTitle = rawItemTitle && rawItemTitle !== itemId.trim() ? rawItemTitle : '';
   const itemImageUrl = firstNonBlankString(item.itemImageUrl, item.item_image_url, item.itemImage, item.item_image, item.imageUrl, item.image_url, item.picUrl, item.pic_url, item.mainImageUrl, item.main_image_url, nestedItemImageUrl(item));
+  const skuSpec = firstNonBlankString(item.skuSpec, item.sku_spec);
   return {
     orderNo,
     accountId: String(item.accountId ?? item.account_id ?? item.cookieId ?? item.cookie_id ?? fallbackAccountId ?? ''),
@@ -80,6 +81,7 @@ function mapOrder(raw: unknown, fallbackAccountId?: string): OrderVM {
     buyerAvatarUrl,
     itemId,
     itemTitle,
+    skuSpec,
     itemImageUrl,
     amountMinor: hasMinorAmount ? amount : Math.round(amount * 100),
     paymentStatus: asStatus(item.paymentStatus ?? item.payment_status, paymentStatuses, 'unknown'),
@@ -135,7 +137,7 @@ export function createOrdersApi(options: { get: <T>(path: string) => Promise<T>;
 const mockBuyerAvatarUrl = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22 viewBox=%220 0 40 40%22%3E%3Ccircle cx=%2220%22 cy=%2220%22 r=%2220%22 fill=%22%23dbeafe%22/%3E%3Ccircle cx=%2220%22 cy=%2216%22 r=%227%22 fill=%22%231d4ed8%22/%3E%3Cpath d=%22M9 34c2-7 20-7 22 0%22 fill=%22%231d4ed8%22/%3E%3C/svg%3E';
 
 const mockOrders: OrderVM[] = [
-  { orderNo: 'XY202609180012', accountId: 'A', accountName: '闲鱼账号 A', buyerId: 'buyer_983421', buyerNickname: '陈赟cc', buyerName: '陈赟', buyerAvatarUrl: mockBuyerAvatarUrl, itemId: 'ITEM-93821', itemTitle: 'Python 全栈资料包', amountMinor: 3990, paymentStatus: 'paid', orderStatus: 'open', deliveryStatus: 'pending', afterSalesStatus: 'none', deliveryType: 'coupon_only', createdAt: '2026-09-18T14:18:00+08:00', updatedAt: '2026-09-18T14:18:00+08:00', configVersion: 1, conversationId: 'cid_001' },
+  { orderNo: 'XY202609180012', accountId: 'A', accountName: '闲鱼账号 A', buyerId: 'buyer_983421', buyerNickname: '陈赟cc', buyerName: '陈赟', buyerAvatarUrl: mockBuyerAvatarUrl, itemId: 'ITEM-93821', itemTitle: 'Python 全栈资料包', skuSpec: '规格:基础版', amountMinor: 3990, paymentStatus: 'paid', orderStatus: 'open', deliveryStatus: 'pending', afterSalesStatus: 'none', deliveryType: 'coupon_only', createdAt: '2026-09-18T14:18:00+08:00', updatedAt: '2026-09-18T14:18:00+08:00', configVersion: 1, conversationId: 'cid_001' },
   { orderNo: 'XY202609180009', accountId: 'A', accountName: '闲鱼账号 A', buyerId: 'buyer_221804', buyerNickname: '麦麦折扣', buyerName: '麦麦', itemId: 'ITEM-93817', itemTitle: 'GitHub 源码下载', amountMinor: 1990, paymentStatus: 'paid', orderStatus: 'completed', deliveryStatus: 'delivered', afterSalesStatus: 'none', deliveryType: 'mixed', createdAt: '2026-09-18T14:05:00+08:00', updatedAt: '2026-09-18T14:06:00+08:00', configVersion: 1, conversationId: 'cid_002' },
   { orderNo: 'XY202609180003', accountId: 'A', accountName: '闲鱼账号 A', buyerId: 'buyer_442118', buyerNickname: '梵子BooM', buyerName: '梵子', itemId: 'ITEM-93011', itemTitle: '雅思单词 7000 词', amountMinor: 2990, paymentStatus: 'closed', orderStatus: 'closed', deliveryStatus: 'delivered', afterSalesStatus: 'refunding', deliveryType: 'manual', createdAt: '2026-09-18T11:26:00+08:00', updatedAt: '2026-09-18T13:12:00+08:00', configVersion: 2, conversationId: 'cid_003' },
   { orderNo: 'XY202609170088', accountId: 'A', accountName: '闲鱼账号 A', buyerId: 'buyer_668702', buyerNickname: '北海小姐', buyerName: '北海', itemId: 'ITEM-92007', itemTitle: 'Hermes Agent 企业实战', amountMinor: 5990, paymentStatus: 'paid', orderStatus: 'open', deliveryStatus: 'delivered', afterSalesStatus: 'none', deliveryType: 'no_logistics', createdAt: '2026-09-17T18:41:00+08:00', updatedAt: '2026-09-17T18:42:00+08:00', configVersion: 1 },
