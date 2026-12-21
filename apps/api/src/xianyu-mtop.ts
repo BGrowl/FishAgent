@@ -298,7 +298,10 @@ export class XianyuMtopClient {
       const object = record(payload.object ?? payload.data ?? payload);
       const url = stringAt(object, ['url', 'imageUrl', 'imageURL']) ?? stringAt(payload, ['url', 'imageUrl', 'imageURL']);
       const [width, height] = parsePix(stringAt(object, ['pix', 'size']) ?? stringAt(payload, ['pix', 'size']));
-      if (!url) return { success: false, accountInvalid: false, errorCode: 'IMAGE_UPLOAD_URL_MISSING', message: 'image upload response missing url', cookieHeader };
+      if (!url) {
+        const detail = summarizeUploadErrorPayload(payload, object);
+        return { success: false, accountInvalid: false, errorCode: 'IMAGE_UPLOAD_URL_MISSING', message: detail ? `image upload response missing url (${detail})` : 'image upload response missing url', cookieHeader };
+      }
       return { success: true, accountInvalid: false, url, width: width || 800, height: height || 600, cookieHeader };
     } catch (error) {
       if (isAccountProxyError(error)) {
@@ -971,6 +974,18 @@ function parsePix(value: string | undefined): [number, number] {
   if (!value) return [0, 0];
   const match = value.match(/(\d+)\s*[xX*]\s*(\d+)/);
   return match ? [Number(match[1]), Number(match[2])] : [0, 0];
+}
+
+function summarizeUploadErrorPayload(payload: Record<string, unknown>, object: Record<string, unknown>): string {
+  const parts: string[] = [];
+  if (typeof payload.success === 'boolean') parts.push(`success=${payload.success}`);
+  const code = stringAt(object, ['errorCode', 'errCode', 'code']) ?? stringAt(payload, ['errorCode', 'errCode', 'code']);
+  if (code) parts.push(`code=${code}`);
+  const ret = Array.isArray(payload.ret) ? payload.ret.filter((item): item is string => typeof item === 'string').join(',') : stringAt(payload, ['ret']);
+  if (ret) parts.push(`ret=${ret}`);
+  const msg = stringAt(object, ['errorMsg', 'message', 'msg']) ?? stringAt(payload, ['errorMsg', 'message', 'msg']);
+  if (msg) parts.push(`msg=${msg}`);
+  return parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 160);
 }
 
 function record(value: unknown): Record<string, any> { return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {}; }

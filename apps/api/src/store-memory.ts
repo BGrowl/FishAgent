@@ -652,9 +652,12 @@ export class MemoryStore implements Store {
       if (query.accountId && order.accountId !== query.accountId) return false;
       if (query.paymentStatus && order.paymentStatus !== query.paymentStatus) return false;
       if (query.orderStatus && order.orderStatus !== query.orderStatus) return false;
-      if (query.deliveryStatus && order.deliveryStatus !== query.deliveryStatus) return false;
-      if (query.afterSalesStatus && order.afterSalesStatus !== query.afterSalesStatus) return false;
       const displayOrder = this.enrichOrder(order);
+      if (query.deliveryStatus === 'failed') {
+        const hasAutoDeliveryFailure = displayOrder.deliveryStatus === 'pending' && Boolean(displayOrder.deliveryFailReason?.trim());
+        if (displayOrder.deliveryStatus !== 'failed' && !hasAutoDeliveryFailure) return false;
+      } else if (query.deliveryStatus && order.deliveryStatus !== query.deliveryStatus) return false;
+      if (query.afterSalesStatus && order.afterSalesStatus !== query.afterSalesStatus) return false;
       if (normalizedKeyword && ![displayOrder.orderNo, displayOrder.buyerNickname ?? '', displayOrder.itemTitle].some((value) => value.toLowerCase().includes(normalizedKeyword))) return false;
       return true;
     });
@@ -820,7 +823,17 @@ export class MemoryStore implements Store {
     const now = input.syncedAt;
     if (existing) {
       const previousReviewedAt = existing.reviewedAt;
+      const previousDeliveryType = existing.deliveryType;
+      const previousDeliveryFailReason = existing.deliveryFailReason;
       Object.assign(existing, { ...input.item, conversationId, productId: linkedProductId ?? existing.productId, accountId: input.accountId, accountName: input.accountName ?? existing.accountName, updatedAt: now, source: 'xianyu' as const, sourcePayloadDigest: input.item.sourcePayloadDigest, configVersion: existing.configVersion + 1 });
+      if (input.item.deliveryType === 'manual' && previousDeliveryType !== 'manual') {
+        existing.deliveryType = previousDeliveryType;
+      }
+      if (input.item.deliveryStatus === 'delivered' || ['completed', 'closed', 'cancelled'].includes(input.item.orderStatus)) {
+        existing.deliveryFailReason = undefined;
+      } else {
+        existing.deliveryFailReason = input.item.deliveryFailReason ?? previousDeliveryFailReason;
+      }
       existing.reviewedAt = input.item.reviewedAt ?? previousReviewedAt;
       return { action: 'updated', order: this.enrichOrder(existing) };
     }
@@ -2485,7 +2498,39 @@ export class MemoryStore implements Store {
       || productImageUrl(matchedProduct);
     const buyerNickname = order.buyerNickname?.trim() || matchedConversation?.buyerDisplayName?.trim() || undefined;
     const buyerAvatarUrl = order.buyerAvatarUrl?.trim() || matchedConversation?.buyerAvatarUrl?.trim() || undefined;
-    return { ...order, productId: order.productId ?? matchedProduct?.id, buyerNickname, buyerAvatarUrl, itemTitle, itemImageUrl };
+    const executionKey = `paid_auto_delivery:${order.accountId}:${order.orderNo}`;
+    const deliveryLedger = this.automationExecutions.get(executionKey);
+    const ledgerResult = deliveryLedger?.result && typeof deliveryLedger.result === 'object' && !Array.isArray(deliveryLedger.result)
+      ? deliveryLedger.result as { status?: unknown; reason?: unknown }
+      : undefined;
+    const deliveryReservation = [...this.couponReservations.values()]
+      .filter((entry) => entry.executionKey === executionKey && entry.purpose === 'delivery')
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
+    const automationConfig = matchedProduct ? this.productAutomations.get(matchedProduct.id)?.config : undefined;
+    const paidAutoDelivery = automationConfig?.paidAutoDelivery;
+    let deliveryType = order.deliveryType;
+    if (deliveryType === 'manual') {
+      if (deliveryReservation) {
+        deliveryType = 'coupon_only';
+      } else if (paidAutoDelivery?.enabled && (paidAutoDelivery.couponBatchIds?.length ?? 0) > 0) {
+        deliveryType = 'coupon_only';
+      } else if (deliveryLedger && typeof ledgerResult?.status === 'string' && ['succeeded', 'manual_review', 'failed', 'unknown'].includes(ledgerResult.status)) {
+        deliveryType = (paidAutoDelivery?.couponBatchIds?.length ?? 0) > 0 ? 'coupon_only' : 'no_logistics';
+      } else if (paidAutoDelivery?.enabled && paidAutoDelivery.autoConfirm) {
+        deliveryType = 'no_logistics';
+      }
+    }
+    let deliveryFailReason = order.deliveryFailReason?.trim() || undefined;
+    if (order.deliveryStatus === 'delivered' || ['completed', 'closed', 'cancelled'].includes(order.orderStatus)) {
+      deliveryFailReason = undefined;
+    } else if (!deliveryFailReason) {
+      if (deliveryLedger?.status === 'completed' && !deliveryLedger.retryable && typeof ledgerResult?.status === 'string' && ['manual_review', 'failed', 'unknown'].includes(ledgerResult.status)) {
+        deliveryFailReason = (typeof ledgerResult.reason === 'string' && ledgerResult.reason.trim()) || 'DELIVERY_MANUAL_REVIEW';
+      } else if (deliveryReservation?.status === 'quarantined') {
+        deliveryFailReason = deliveryReservation.reason?.trim() || 'DELIVERY_SEND_RESULT_UNKNOWN';
+      }
+    }
+    return { ...order, productId: order.productId ?? matchedProduct?.id, buyerNickname, buyerAvatarUrl, itemTitle, itemImageUrl, deliveryType, deliveryFailReason };
   }
   async getAutomationExecution(executionKey: string): Promise<AutomationExecutionLedgerRecord | undefined> {
     const record = this.automationExecutions.get(executionKey);
