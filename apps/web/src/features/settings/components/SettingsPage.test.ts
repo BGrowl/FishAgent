@@ -13,4 +13,10 @@ describe('SettingsPage default tab', () => {
     expect(settingsPageSource).toContain("id: 'proxy'");
     expect(settingsPageSource).toContain("label: '网络代理'");
   });
+
+  it('uses inline SVG icons instead of unicode glyphs in mobile bottom navigation', () => {
+    expect(settingsPageSource).toContain('SettingsTabIcon');
+    expect(settingsPageSource).toContain('settings-mobile-nav-icon');
+    expect(settingsPageSource).not.toMatch(/['"]◌['"]|['"]⇄['"]|['"]✦['"]|['"]≡['"]/);
+  });
 });
