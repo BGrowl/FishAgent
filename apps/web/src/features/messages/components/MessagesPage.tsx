@@ -16,11 +16,16 @@ import { ConversationListSkeleton, TimelineSkeleton } from './MessagesSkeletons'
 import { SearchField } from '../../../shared/ui/SearchField';
 import './messages.css';
 
+export function readConversationIdFromLocation(): string | undefined {
+  return typeof window === 'undefined' ? undefined : new URLSearchParams(window.location.search).get('conversationId') ?? undefined;
+}
+
 export function MessagesPage({ api: providedApi, active = true }: { api?: MessagesApi; active?: boolean }) {
   const { accounts, currentAccountId, currentAccount, accountsLoading, accountsError } = useAccountContext();
   const api = useMemo(() => providedApi ?? createMessagesApi({ get: async () => { throw new Error('messages api unavailable'); } }), [providedApi]);
   const controller = useMessagesController({ api, accountId: currentAccountId, enabled: active });
-  const initialConversationId = useMemo(() => typeof window === 'undefined' ? undefined : new URLSearchParams(window.location.search).get('conversationId') ?? undefined, []);
+  const [requestedConversationId, setRequestedConversationId] = useState<string | undefined>(readConversationIdFromLocation);
+  const consumedConversationIdRef = useRef<string | undefined>(undefined);
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -46,9 +51,22 @@ export function MessagesPage({ api: providedApi, active = true }: { api?: Messag
   useEffect(() => { pendingImagesRef.current = pendingImages; }, [pendingImages]);
 
   useEffect(() => {
-    if (!initialConversationId || controller.state.listPhase !== 'success' || controller.state.activeConversationId === initialConversationId) return;
-    if (controller.state.conversations.some((conversation) => conversation.conversationId === initialConversationId)) controller.setActiveConversation(initialConversationId);
-  }, [controller, initialConversationId, controller.state.activeConversationId, controller.state.conversations, controller.state.listPhase]);
+    if (!active || typeof window === 'undefined') return;
+    const syncRequestedConversation = () => {
+      consumedConversationIdRef.current = undefined;
+      setRequestedConversationId(readConversationIdFromLocation());
+    };
+    syncRequestedConversation();
+    window.addEventListener('popstate', syncRequestedConversation);
+    return () => window.removeEventListener('popstate', syncRequestedConversation);
+  }, [active]);
+
+  useEffect(() => {
+    if (!requestedConversationId || consumedConversationIdRef.current === requestedConversationId || controller.state.listPhase !== 'success') return;
+    if (!controller.state.conversations.some((conversation) => conversation.conversationId === requestedConversationId)) return;
+    consumedConversationIdRef.current = requestedConversationId;
+    if (controller.state.activeConversationId !== requestedConversationId) controller.setActiveConversation(requestedConversationId);
+  }, [controller, requestedConversationId, controller.state.activeConversationId, controller.state.conversations, controller.state.listPhase]);
 
   useEffect(() => () => {
     pendingImagesRef.current.forEach((item) => URL.revokeObjectURL(item.url));

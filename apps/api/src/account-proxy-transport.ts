@@ -2,7 +2,7 @@ import { isIP } from 'node:net';
 import tls from 'node:tls';
 import { Redis } from 'ioredis';
 import { SocksClient } from 'socks';
-import { Agent as UndiciAgent, ProxyAgent as UndiciProxyAgent, fetch as undiciFetch, type Dispatcher } from 'undici';
+import { Agent as UndiciAgent, FormData as UndiciFormData, ProxyAgent as UndiciProxyAgent, fetch as undiciFetch, type Dispatcher } from 'undici';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { SocksProxyAgent } from 'socks-proxy-agent';
 import { WebSocket } from 'ws';
@@ -43,8 +43,9 @@ export function createFetchForResolvedProxy(
 
   const proxiedFetch: typeof fetch = async (input, init) => {
     try {
+      const normalizedInit = await normalizeProxiedFetchInit(init);
       const response = await undiciFetch(input as Parameters<typeof undiciFetch>[0], {
-        ...(init as Parameters<typeof undiciFetch>[1]),
+        ...normalizedInit,
         dispatcher,
       });
       return response as unknown as Response;
@@ -334,4 +335,30 @@ function isExplicitNonTimeoutAbort(signal: AbortSignal | null | undefined, error
   const reason = signal.reason ?? error;
   const name = reason && typeof reason === 'object' && 'name' in reason ? String((reason as { name?: unknown }).name) : '';
   return name !== 'TimeoutError';
+}
+
+async function normalizeProxiedFetchInit(init?: RequestInit): Promise<Parameters<typeof undiciFetch>[1]> {
+  if (!init) return undefined;
+  const body = init.body;
+  const isForeignFormData = typeof globalThis.FormData === 'function'
+    && body instanceof globalThis.FormData
+    && !(body instanceof UndiciFormData);
+  const isForeignBlob = typeof globalThis.Blob === 'function'
+    && body instanceof globalThis.Blob
+    && !(body instanceof Buffer);
+  if (!isForeignFormData && !isForeignBlob) {
+    return init as Parameters<typeof undiciFetch>[1];
+  }
+  const encoded = new Request('http://localhost/', { method: 'POST', body });
+  const encodedContentType = encoded.headers.get('content-type');
+  const encodedBody = Buffer.from(await encoded.arrayBuffer());
+  const headers = new Headers(init.headers);
+  if (encodedContentType) {
+    headers.set('content-type', encodedContentType);
+  }
+  return {
+    ...(init as Parameters<typeof undiciFetch>[1]),
+    headers: Object.fromEntries(headers.entries()),
+    body: encodedBody,
+  };
 }

@@ -13,6 +13,7 @@ export interface OrderVM {
   buyerAvatarUrl?: string;
   itemId: string;
   itemTitle: string;
+  skuSpec?: string;
   itemImageUrl?: string;
   amountMinor: number;
   paymentStatus: PaymentStatus;
@@ -23,6 +24,7 @@ export interface OrderVM {
   createdAt: string;
   updatedAt?: string;
   deliveryFailReason?: string;
+  reviewedAt?: string;
   conversationId?: string;
   productId?: string;
   configVersion: number;
