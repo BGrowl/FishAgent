@@ -13,6 +13,7 @@ import {
   normalizeAndValidateProxyInput,
 } from '../src/account-proxy-policy.js';
 import { AccountProxyService } from '../src/account-proxy-service.js';
+import { createFetchForResolvedProxy } from '../src/account-proxy-transport.js';
 import { classifyXianyuFailure } from '../src/xianyu-account-health.js';
 import { XianyuVerificationBrowser } from '../src/xianyu-verification-browser.js';
 import type { XianyuVerificationBrowserFactory, XianyuVerificationLaunchOptions } from '../src/xianyu-browser-port.js';
@@ -613,6 +614,55 @@ test('HTTP API routes expose account proxy CRUD, connectivity test, account over
     assert.equal(item?.proxy?.lastExitIp, '203.0.113.77');
   } finally {
     await runtime.close();
+    await socks.close();
+    await new Promise<void>((resolve) => targetServer.close(() => resolve()));
+  }
+});
+
+test('proxiedFetch preserves multipart FormData binary uploads when callers pass globalThis.FormData', async () => {
+  let receivedContentType = '';
+  let receivedBody = '';
+  const targetServer = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+    req.on('end', () => {
+      receivedContentType = String(req.headers['content-type'] ?? '');
+      receivedBody = Buffer.concat(chunks).toString('utf8');
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ success: true, object: { url: 'https://img.alicdn.com/coupon.png', pix: '640x480' } }));
+    });
+  });
+  await new Promise<void>((resolve) => targetServer.listen(0, '127.0.0.1', resolve));
+  const targetPort = (targetServer.address() as net.AddressInfo).port;
+  const socks = await startMockSocks5Server({ username: 'xy', password: 'pw' });
+  const handle = createFetchForResolvedProxy({
+    mode: 'proxy',
+    protocol: 'socks5h',
+    host: '127.0.0.1',
+    port: socks.port,
+    username: 'xy',
+    password: 'pw',
+    failClosed: true,
+    configVersion: 1,
+  });
+
+  try {
+    const form = new FormData();
+    form.append('file', new Blob([Buffer.from('PNG_BINARY_PAYLOAD_12345')], { type: 'image/png' }), 'coupon.png');
+    const response = await handle.fetch(`http://proxy-test.local:${targetPort}/api/upload.api`, {
+      method: 'POST',
+      headers: { 'x-requested-with': 'XMLHttpRequest' },
+      body: form,
+    });
+    assert.equal(response.status, 200);
+    const json = (await response.json()) as { object?: { url?: string } };
+    assert.equal(json.object?.url, 'https://img.alicdn.com/coupon.png');
+    assert.match(receivedContentType, /^multipart\/form-data;\s*boundary=/i);
+    assert.notEqual(receivedBody.trim(), '[object FormData]');
+    assert.equal(receivedBody.includes('filename="coupon.png"'), true);
+    assert.equal(receivedBody.includes('PNG_BINARY_PAYLOAD_12345'), true);
+  } finally {
+    await handle.close();
     await socks.close();
     await new Promise<void>((resolve) => targetServer.close(() => resolve()));
   }
