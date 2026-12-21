@@ -49,9 +49,13 @@ export function AccountTable({ accounts, activeAccountId, page, total, totalPage
                 <span
                   className={`badge ${account.proxy.status === 'error' ? 'badge-danger' : 'badge-info'}`}
                   data-testid="account-proxy-badge"
-                  title={account.proxy.mode === 'tailscale_exit_node'
-                    ? (account.proxy.exitNodeName ? `Tailscale · ${account.proxy.exitNodeName} (${account.proxy.exitNodeIp ?? ''})` : `Tailscale · ${account.proxy.exitNodeIp ?? ''}`)
-                    : (account.proxy.host && account.proxy.port ? `${account.proxy.protocol ?? 'socks5h'}://${account.proxy.host}:${account.proxy.port}` : undefined)}
+                  title={(() => {
+                    const base = account.proxy.mode === 'tailscale_exit_node'
+                      ? (account.proxy.exitNodeName ? `Tailscale · ${account.proxy.exitNodeName} (${account.proxy.exitNodeIp ?? ''})` : `Tailscale · ${account.proxy.exitNodeIp ?? ''}`)
+                      : (account.proxy.host && account.proxy.port ? `${account.proxy.protocol ?? 'socks5h'}://${account.proxy.host}:${account.proxy.port}` : undefined);
+                    if (account.proxy.lastExitIp) return base ? `${base} · 出口 IP ${account.proxy.lastExitIp}` : `代理 · ${account.proxy.lastExitIp}`;
+                    return base;
+                  })()}
                 >
                   {account.proxy.status === 'error'
                     ? '代理异常'
