@@ -48,4 +48,22 @@ describe('OrderTable', () => {
     expect(html).toContain('<span class="orders-avatar"></span>');
     expect(html).not.toContain('<span class="orders-avatar">买</span>');
   });
+
+  it('shows coupon delivery mode, completed status, and failed auto-delivery status accurately', () => {
+    const html = renderToStaticMarkup(createElement(OrderTable, {
+      orders: [
+        { ...order, orderNo: 'O-DONE', orderStatus: 'completed', deliveryStatus: 'delivered', deliveryType: 'coupon_only' },
+        { ...order, orderNo: 'O-FAIL', orderStatus: 'open', deliveryStatus: 'pending', deliveryType: 'coupon_only', deliveryFailReason: 'DELIVERY_SEND_RESULT_UNKNOWN' },
+      ],
+      page: 1,
+      totalPages: 1,
+      total: 2,
+      onPageChange: vi.fn(),
+      onOpen: vi.fn(),
+    }));
+    expect(html).toContain('<small>卡券交付</small>');
+    expect(html).toContain('已完成');
+    expect(html).toContain('发货失败');
+    expect(html).not.toContain('待评价');
+  });
 });

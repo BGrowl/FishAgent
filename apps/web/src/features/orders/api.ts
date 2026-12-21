@@ -92,6 +92,7 @@ function mapOrder(raw: unknown, fallbackAccountId?: string): OrderVM {
     createdAt: String(item.createdAt ?? item.created_at ?? item.placedAt ?? item.placed_at ?? ''),
     updatedAt: typeof (item.updatedAt ?? item.updated_at) === 'string' ? String(item.updatedAt ?? item.updated_at) : undefined,
     deliveryFailReason: typeof (item.deliveryFailReason ?? item.delivery_fail_reason) === 'string' ? String(item.deliveryFailReason ?? item.delivery_fail_reason) : undefined,
+    reviewedAt: typeof (item.reviewedAt ?? item.reviewed_at) === 'string' ? String(item.reviewedAt ?? item.reviewed_at) : undefined,
     conversationId: typeof (item.conversationId ?? item.conversation_id) === 'string' ? String(item.conversationId ?? item.conversation_id) : undefined,
     productId: typeof (item.productId ?? item.product_id) === 'string' ? String(item.productId ?? item.product_id) : undefined,
     configVersion: Number(item.configVersion ?? item.config_version ?? 1),

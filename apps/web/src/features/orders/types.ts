@@ -24,6 +24,7 @@ export interface OrderVM {
   createdAt: string;
   updatedAt?: string;
   deliveryFailReason?: string;
+  reviewedAt?: string;
   conversationId?: string;
   productId?: string;
   configVersion: number;

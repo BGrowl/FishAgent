@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { AgentDynamicsDropdown } from './AgentDynamicsDropdown';
 import { SearchField } from '../../../shared/ui/SearchField';
+import { TableLoadingState } from '../../../shared/ui/TableLoadingState';
 import type {
   AgentDynamicsExceptionVM,
   AgentDynamicsDetailState,
@@ -111,7 +112,7 @@ export function RunsTable({ filters, data, onFilterChange, onOpenRun, onRetry, l
   return <section className="agent-dynamics-card agent-dynamics-runs">
     <div className="agent-dynamics-runs-toolbar"><div><div className="agent-dynamics-panel-title">运行记录</div><div className="agent-dynamics-panel-desc">每条入站消息对应一条 Agent Run；仅确认当前账号为卖家的会话允许自动回复。</div></div><div className="agent-dynamics-filters"><AgentDynamicsDropdown value={filters.status} options={statusOptions} ariaLabel="运行状态" triggerClassName="agent-dynamics-filter" onChange={(status) => onFilterChange({ status, page: 1 })} /><AgentDynamicsDropdown value={filters.stage} options={stageOptions} ariaLabel="运行阶段" triggerClassName="agent-dynamics-filter" onChange={(stage) => onFilterChange({ stage, page: 1 })} /><SearchField aria-label="搜索对方、商品或消息" className="agent-dynamics-search" value={filters.keyword} onChange={(event) => onFilterChange({ keyword: event.target.value, page: 1 })} placeholder="搜索对方、商品或消息" /></div></div>
     {error && <div className="agent-dynamics-inline-error" role="alert"><span>{error.message}</span>{error.retryable && <button type="button" className="agent-dynamics-link-btn" onClick={onRetry}>重试</button>}</div>}
-    {loading && !data ? <div className="agent-dynamics-table-state"><span className="agent-dynamics-spinner" />正在读取运行记录…</div> : data && data.items.length > 0 ? <>
+    {loading && !data ? <TableLoadingState label="正在读取运行记录…" className="agent-dynamics-table-state agent-dynamics-table-state-loading" spinnerClassName="agent-dynamics-spinner" /> : data && data.items.length > 0 ? <>
       <div className="agent-dynamics-table-scroll"><table className="agent-dynamics-run-table"><thead><tr><th>时间 / 对方</th><th>商品</th><th>意图</th><th>当前阶段</th><th>执行状态</th><th>发送 / 落库</th><th>耗时</th></tr></thead><tbody>{data.items.map((row) => <RunTableRow row={row} key={row.runId} onOpen={() => onOpenRun(row.runId)} />)}</tbody></table></div>
       <nav className="agent-dynamics-run-footer" aria-label="运行记录分页" data-testid="agent-dynamics-pagination"><span>共 {data.total.toLocaleString('zh-CN')} 条</span><div className="agent-dynamics-pagination"><button className="agent-dynamics-page-btn" type="button" onClick={() => onFilterChange({ page: data.page - 1 })} disabled={data.page <= 1}>上一页</button>{getPageItems(data.page, data.totalPages).map((item, index) => item === 'ellipsis' ? <span className="agent-dynamics-page-ellipsis" key={`ellipsis-${index}`}>…</span> : <button type="button" key={item} aria-current={item === data.page ? 'page' : undefined} className={`agent-dynamics-page-btn${item === data.page ? ' active' : ''}`} onClick={() => onFilterChange({ page: item })}>{item}</button>)}<button className="agent-dynamics-page-btn" type="button" onClick={() => onFilterChange({ page: data.page + 1 })} disabled={data.page >= data.totalPages}>下一页</button></div><span>第 {data.page} / {data.totalPages} 页</span></nav>
     </> : <div className="agent-dynamics-table-state"><strong>暂无运行记录</strong><span>当前筛选范围没有可展示的 Agent Run。</span></div>}

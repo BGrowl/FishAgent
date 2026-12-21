@@ -102,9 +102,19 @@ export function SettingsPage({ adminRole, inviteApi, api: providedApi, agentApi:
         </div>
       </div>
       {editor && <CredentialEditor mode={editor} accountId={currentAccountId ?? ''} credential={selectedCredential} onClose={() => { setEditor(null); setSelectedCredential(undefined); }} onCreate={controller.create} onUpdate={controller.update} onRotate={controller.rotate} />}
-      <nav className="settings-mobile-bottom" aria-label="移动端设置导航">{tabs.filter((tab) => tab.id !== 'invites' || adminRole === 'admin').slice(0, 4).map((tab) => <button key={tab.id} type="button" className={activeTab === tab.id ? 'active' : ''} onClick={() => setActiveTab(tab.id)}><span>{tab.id === 'model' ? '◌' : tab.id === 'proxy' ? '⇄' : tab.id === 'invites' ? '✦' : '≡'}</span><small>{tab.mobileLabel}</small></button>)}</nav>
+      <nav className="settings-mobile-bottom" aria-label="移动端设置导航">{tabs.filter((tab) => tab.id !== 'invites' || adminRole === 'admin').slice(0, 4).map((tab) => <button key={tab.id} type="button" className={activeTab === tab.id ? 'active' : ''} aria-current={activeTab === tab.id ? 'page' : undefined} onClick={() => setActiveTab(tab.id)}><SettingsTabIcon tab={tab.id} /><small>{tab.mobileLabel}</small></button>)}</nav>
     </section>
   );
+}
+
+function SettingsTabIcon({ tab }: { tab: TabKey }) {
+  const paths: Record<TabKey, string> = {
+    autoReply: 'M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4A2.5 2.5 0 0 1 4 12.5z',
+    model: 'M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3M7 7h10v10H7z',
+    proxy: 'M4 8h15m-3-3 3 3-3 3M20 16H5m3-3-3 3 3 3',
+    invites: 'M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 1 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 1 0 0-4zm8-2v12',
+  };
+  return <svg className="settings-mobile-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={paths[tab]} /></svg>;
 }
 
 function createEmptyModelProviderApi(): ModelProviderApi {
